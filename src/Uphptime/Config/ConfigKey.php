@@ -42,6 +42,7 @@ enum ConfigKey: string
     case LocalFailureCountsAsDown                    = 'local_failure_counts_as_down';
     case MaxDelegatesPerAcquisition                  = 'max_delegates_per_acquisition';
     case MaxRedirects                                = 'max_redirects';
+    case NodeUrl                                     = 'node_url';
     case PeerReputationConfirmationDisagreementAlpha = 'peer_reputation_confirmation_disagreement_alpha';
     case PeerReputationCooldownBackoffMultiplier     = 'peer_reputation_cooldown_backoff_multiplier';
     case PeerReputationCooldownSeconds               = 'peer_reputation_cooldown_seconds';
@@ -128,6 +129,7 @@ enum ConfigKey: string
             self::SqlUsername, self::SqlPassword => '',
             self::ReportApiKey => '',
             self::ReportCorsAllowedOrigin => '*',
+            self::NodeUrl => '',
         };
     }
 

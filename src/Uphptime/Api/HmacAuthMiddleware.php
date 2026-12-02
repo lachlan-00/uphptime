@@ -38,6 +38,8 @@ use Uphptime\Api\Signing\RequestCanonicalizer;
 use Uphptime\Api\Signing\ResponseCanonicalizer;
 use Uphptime\Api\Signing\SignatureHeaders;
 use Uphptime\Config\Config;
+use Uphptime\Peer\Peer;
+use Uphptime\Peer\PeerActivityRecorder;
 use Uphptime\Storage\PeerRepositoryInterface;
 use Uphptime\Support\ClockInterface;
 
@@ -58,6 +60,7 @@ final class HmacAuthMiddleware implements MiddlewareInterface
         private readonly ClockInterface $clock,
         private readonly Config $config,
         private readonly ResponseFactoryInterface $responseFactory,
+        private readonly ?PeerActivityRecorder $peerActivityRecorder = null,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -72,6 +75,8 @@ final class HmacAuthMiddleware implements MiddlewareInterface
         if (!$auth->authenticated || !$auth->peer instanceof \Uphptime\Peer\Peer || !$auth->key instanceof \Uphptime\Peer\PeerKey) {
             return $this->unauthorizedResponse();
         }
+
+        $this->recordActivity($auth->peer);
 
         $authenticatedRequest = $request
             ->withAttribute('uphptime.peer', $auth->peer)
@@ -141,6 +146,15 @@ final class HmacAuthMiddleware implements MiddlewareInterface
     private function rateLimitedResponse(): ResponseInterface
     {
         return $this->jsonResponse(429, ['error' => 'rate_limited'])->withHeader('Retry-After', '60');
+    }
+
+    // Passive liveness must never fail the peer's own request, so a recording error is dropped.
+    private function recordActivity(Peer $peer): void
+    {
+        try {
+            $this->peerActivityRecorder?->record($peer);
+        } catch (\Throwable) {
+        }
     }
 
     private function signResponse(ResponseInterface $response, string $requestId, string $secret): ResponseInterface

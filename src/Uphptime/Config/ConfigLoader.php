@@ -83,6 +83,7 @@ final class ConfigLoader
             reportApiKey: $this->stringValue($data, ConfigKey::ReportApiKey),
             reportCorsAllowedOrigin: $this->stringValue($data, ConfigKey::ReportCorsAllowedOrigin),
             checkDueGraceSeconds: $this->intValue($data, ConfigKey::CheckDueGraceSeconds),
+            nodeUrl: $this->stringValue($data, ConfigKey::NodeUrl),
         );
     }
 

@@ -27,6 +27,7 @@
     "local_failure_counts_as_down": true,
     "canary_sample_rate": 0.07,
     "challenge_token_ttl_seconds": 300,
+    "node_url": "",
     "report_api_key": "",
     "report_cors_allowed_origin": "*",
     "peer_reputation_neutral_score": 100.0,

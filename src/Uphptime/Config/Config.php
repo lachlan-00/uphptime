@@ -82,6 +82,7 @@ final class Config
         public readonly string $reportApiKey = '',
         public readonly string $reportCorsAllowedOrigin = '*',
         public readonly int $checkDueGraceSeconds = 30,
+        public readonly string $nodeUrl = '',
     ) {}
 
     // Returns the process-wide config instance, loading it from $configPath on first use.

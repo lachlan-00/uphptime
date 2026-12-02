@@ -49,6 +49,39 @@ final class ExpectedChecksCalculatorTest extends TestCase
         self::assertSame(60, ExpectedChecksCalculator::forDay($site, '2026-11-01', new DateTimeImmutable('2026-11-01T01:00:00+00:00'), 300));
     }
 
+    public function testRangeBeforeTheSiteExistedOrInTheFutureExpectsNothing(): void
+    {
+        $site = $this->site(checkIntervalSeconds: null);
+        $now  = new DateTimeImmutable('2026-01-10T00:00:00+00:00');
+
+        self::assertSame(0, ExpectedChecksCalculator::forRange($site, '2025-12-01', '2025-12-31', $now, 300));
+        self::assertSame(0, ExpectedChecksCalculator::forRange($site, '2026-01-20', '2026-01-25', $now, 300));
+    }
+
+    public function testRangeCountsEveryWholeDayInclusive(): void
+    {
+        $site = $this->site(checkIntervalSeconds: 600);
+
+        // Three whole past days at 600s -> 144 per day.
+        self::assertSame(432, ExpectedChecksCalculator::forRange($site, '2026-01-10', '2026-01-12', new DateTimeImmutable('2026-02-01T00:00:00+00:00'), 300));
+    }
+
+    public function testRangeStartsWhenTheSiteWasCreated(): void
+    {
+        $site = $this->site(checkIntervalSeconds: null);
+
+        // The site exists from 2026-01-01T00:00; a range beginning in December only counts from creation.
+        self::assertSame(288, ExpectedChecksCalculator::forRange($site, '2025-12-01', '2026-01-01', new DateTimeImmutable('2026-02-01T00:00:00+00:00'), 300));
+    }
+
+    public function testRangeStopsAtNowForAnUnfinishedDay(): void
+    {
+        $site = $this->site(checkIntervalSeconds: null);
+
+        // Jan 2 fully elapsed (288) plus 1 hour of Jan 3 (12) at the 300s default.
+        self::assertSame(300, ExpectedChecksCalculator::forRange($site, '2026-01-02', '2026-01-05', new DateTimeImmutable('2026-01-03T01:00:00+00:00'), 300));
+    }
+
     public function testTodayUsesOnlyTheElapsedFraction(): void
     {
         $site = $this->site(checkIntervalSeconds: null);

@@ -425,6 +425,31 @@ final class CheckRunnerTest extends TestCase
         self::assertSame(SiteState::Suspect, $sites->find('a')->state->status);
     }
 
+    public function testManagedNodeSitesAreCheckedLastSoTheyCannotStarveRealSites(): void
+    {
+        $clock = new FakeClock('2026-01-01T00:10:00+00:00');
+        $sites = new InMemorySiteRepository();
+        $sites->save($this->site('node-self', new DateTimeImmutable('2026-01-01T00:00:00+00:00')));
+        $sites->save($this->site('real', new DateTimeImmutable('2026-01-01T00:05:00+00:00')));
+
+        $order   = [];
+        $checker = new class ($order) implements CheckerInterface {
+            /** @param string[] $order */
+            public function __construct(private array &$order) {}
+
+            public function check(Site $site, float $timeoutSeconds): CheckResult
+            {
+                $this->order[] = $site->id;
+
+                return CheckResult::pass();
+            }
+        };
+
+        $this->buildRunner($sites, new InMemoryHistoryRepository(), $clock, $checker, $this->config())->run();
+
+        self::assertSame(['real', 'node-self'], $order, 'a node site due earlier must still run after real sites');
+    }
+
     public function testNextDueAtIsAlwaysCheckedAtPlusIntervalNeverBacklogIncremented(): void
     {
         $clock = new FakeClock('2026-01-01T02:00:00+00:00');

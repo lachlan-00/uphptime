@@ -45,6 +45,14 @@ final class UptimeReportCalculator
         private readonly ConfirmedDowntimeCounter $confirmedDowntimeCounter = new ConfirmedDowntimeCounter(),
     ) {}
 
+    // The first day with a closed rollup, or today when none exist yet.
+    public function earliestDate(string $siteId): string
+    {
+        $dates = $this->rollupRepository->datesWithRollup($siteId);
+
+        return $dates === [] ? $this->clock->now()->format('Y-m-d') : min($dates);
+    }
+
     public function forDay(string $siteId, string $date): UptimeReport
     {
         $today = $this->clock->now()->format('Y-m-d');

@@ -89,14 +89,26 @@ final class SiteReportSetBuilder
                 'enabled' => $site->enabled,
             ] + $report->toArray();
 
-            if ($period === 'day') {
-                $item['checks_expected'] = ExpectedChecksCalculator::forDay($site, $date ?? $now->format('Y-m-d'), $now, $this->config->checkIntervalSeconds);
-            }
+            $item['checks_expected'] = $this->expectedFor($site, $period, $date, $month, $now, $start, $end);
 
             $items[] = $item;
         }
 
         return new SiteReportSet($period, $now, $items, $overall);
+    }
+
+    // Checks the site should have run in the period; checks_total falling short of this means the node itself was not running.
+    private function expectedFor(Site $site, string $period, ?string $date, ?string $month, DateTimeImmutable $now, ?string $start, ?string $end): int
+    {
+        $interval = $this->config->checkIntervalSeconds;
+        $today    = $now->format('Y-m-d');
+
+        return match ($period) {
+            'day' => ExpectedChecksCalculator::forDay($site, $date ?? $today, $now, $interval),
+            'month' => ExpectedChecksCalculator::forRange($site, ($month ?? $now->format('Y-m')) . '-01', (new DateTimeImmutable(($month ?? $now->format('Y-m')) . '-01'))->format('Y-m-t'), $now, $interval),
+            'range' => ExpectedChecksCalculator::forRange($site, (string) $start, (string) $end, $now, $interval),
+            default => ExpectedChecksCalculator::forRange($site, $this->calculator->earliestDate($site->id), $today, $now, $interval),
+        };
     }
 
     private function reportFor(string $siteId, string $period, ?string $date, ?string $month, DateTimeImmutable $now, ?string $start, ?string $end): UptimeReport

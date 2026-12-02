@@ -66,12 +66,17 @@ use Uphptime\Cli\Commands\StorageUpgradeCommand;
 use Uphptime\Cli\ConsoleOutputInterface;
 use Uphptime\Cli\PeerKeyOptionResolver;
 use Uphptime\Cli\StreamConsoleOutput;
+use Uphptime\Config\Config;
 use Uphptime\Pinger\CacheRefreshRunner;
 use Uphptime\Scheduling\Lockfile;
+use Uphptime\Site\NodeSiteSynchronizer;
 use Uphptime\Storage\Pdo\SchemaGuard;
+use Uphptime\Storage\PeerRepositoryInterface;
 use Uphptime\Storage\Portability\StorageCopier;
 use Uphptime\Storage\Portability\StorageWiper;
+use Uphptime\Storage\SiteRepositoryInterface;
 use Uphptime\Support\AtomicWriter;
+use Uphptime\Support\ClockInterface;
 
 return [
     CheckRunCommand::class => factory(static fn(ContainerInterface $c): CheckRunCommand => new CheckRunCommand(
@@ -79,11 +84,18 @@ return [
         new Lockfile($c->get('data.dir') . '/run.lock'),
         $c->get(ConsoleOutputInterface::class),
         CheckRecheckCommand::MAX_HOLD_SECONDS + 10,
+        $c->get(NodeSiteSynchronizer::class),
     )),
     CheckRecheckCommand::class => factory(static fn(ContainerInterface $c): CheckRecheckCommand => new CheckRecheckCommand(
         $c->get(SiteRechecker::class),
         new Lockfile($c->get('data.dir') . '/run.lock'),
         $c->get(ConsoleOutputInterface::class),
+    )),
+    NodeSiteSynchronizer::class => factory(static fn(ContainerInterface $c): NodeSiteSynchronizer => new NodeSiteSynchronizer(
+        $c->get(SiteRepositoryInterface::class),
+        $c->get(PeerRepositoryInterface::class),
+        $c->get(ClockInterface::class),
+        $c->get(Config::class),
     )),
     CliApplication::class => factory(static fn(ContainerInterface $c): CliApplication => new CliApplication([
         'config:check' => $c->get(ConfigCheckCommand::class),

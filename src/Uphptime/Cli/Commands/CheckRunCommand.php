@@ -30,6 +30,7 @@ use Uphptime\Cli\ArgvOptions;
 use Uphptime\Cli\CommandInterface;
 use Uphptime\Cli\ConsoleOutputInterface;
 use Uphptime\Scheduling\Lockfile;
+use Uphptime\Site\NodeSiteSynchronizer;
 
 /**
  * Exits 2 if a previous run still holds the lock after the configured wait (default none), so runs never queue.
@@ -41,6 +42,7 @@ final class CheckRunCommand implements CommandInterface
         private readonly Lockfile $lockfile,
         private readonly ConsoleOutputInterface $output,
         private readonly int $lockWaitSeconds = 0,
+        private readonly ?NodeSiteSynchronizer $nodeSiteSynchronizer = null,
     ) {}
 
     public function run(array $args): int
@@ -62,6 +64,7 @@ final class CheckRunCommand implements CommandInterface
         try {
             $options = ArgvOptions::parse($args);
             $budget  = isset($options['budget']) ? (int) $options['budget'] : null;
+            $this->nodeSiteSynchronizer?->sync();
             $summary = $this->checkRunner->run($budget);
 
             $this->output->writeLine(json_encode([

@@ -36,6 +36,7 @@ use Uphptime\Reporting\RetentionPruner;
 use Uphptime\Reporting\RollupBuilder;
 use Uphptime\Scheduling\RunBudget;
 use Uphptime\Site\CheckType;
+use Uphptime\Site\NodeSiteSynchronizer;
 use Uphptime\Site\Site;
 use Uphptime\Site\SiteRuntimeState;
 use Uphptime\Site\SiteStateMachine;
@@ -202,7 +203,8 @@ final class CheckRunner
             }
         }
 
-        usort($due, static fn(Site $a, Site $b): int => $a->state->nextDueAt <=> $b->state->nextDueAt);
+        // Managed node sites go last so a large peer pool can never use up the run budget ahead of real sites.
+        usort($due, static fn(Site $a, Site $b): int => [str_starts_with($a->id, NodeSiteSynchronizer::ID_PREFIX), $a->state->nextDueAt] <=> [str_starts_with($b->id, NodeSiteSynchronizer::ID_PREFIX), $b->state->nextDueAt]);
 
         return ['total' => count($sites), 'due' => $due, 'disabled' => $disabled, 'notDue' => $notDue];
     }

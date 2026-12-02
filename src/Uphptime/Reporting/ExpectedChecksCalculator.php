@@ -45,4 +45,14 @@ final class ExpectedChecksCalculator
 
         return intdiv($elapsedSeconds, $interval);
     }
+
+    // Whole calendar days $startDate..$endDate inclusive, counting only time the site existed and has already elapsed.
+    public static function forRange(Site $site, string $startDate, string $endDate, DateTimeImmutable $now, int $defaultIntervalSeconds): int
+    {
+        $interval = $site->intervalSeconds($defaultIntervalSeconds);
+        $from     = max(new DateTimeImmutable($startDate . ' 00:00:00', $now->getTimezone()), $site->createdAt);
+        $to       = min(new DateTimeImmutable($endDate . ' 00:00:00', $now->getTimezone())->modify('+1 day'), $now);
+
+        return $to > $from ? intdiv($to->getTimestamp() - $from->getTimestamp(), $interval) : 0;
+    }
 }
