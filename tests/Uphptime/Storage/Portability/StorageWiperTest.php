@@ -33,6 +33,8 @@ use Uphptime\History\HistoryRecord;
 use Uphptime\Peer\Peer;
 use Uphptime\Peer\PeerKey;
 use Uphptime\Peer\PeerReputation;
+use Uphptime\Puller\Puller;
+use Uphptime\Puller\PullerKey;
 use Uphptime\Site\CheckType;
 use Uphptime\Site\MaintenanceRepeatUnit;
 use Uphptime\Site\MaintenanceSchedule;
@@ -45,6 +47,7 @@ use Uphptime\Tests\Storage\InMemoryHistoryRepository;
 use Uphptime\Tests\Storage\InMemoryMaintenanceScheduleRepository;
 use Uphptime\Tests\Storage\InMemoryPeerRepository;
 use Uphptime\Tests\Storage\InMemoryPeerReputationRepository;
+use Uphptime\Tests\Storage\InMemoryPullerRepository;
 use Uphptime\Tests\Storage\InMemoryRollupRepository;
 use Uphptime\Tests\Storage\InMemorySiteRepository;
 
@@ -114,12 +117,16 @@ final class StorageWiperTest extends TestCase
             note: null,
         ));
 
-        $target = new StorageRepositorySet($sites, $peers, $reputations, $history, $rollups, $schedules);
+        $pullers = new InMemoryPullerRepository();
+        $pullers->save(new Puller('runbook', 'Runbook', true, [Puller::SCOPE_EVENTS_READ], [], [], null, [new PullerKey('abc123abc123', 'hash', true, $now)]));
+
+        $target = new StorageRepositorySet($sites, $peers, $reputations, $history, $rollups, $schedules, $pullers);
 
         (new StorageWiper())->wipe($target);
 
         self::assertSame([], $sites->all());
         self::assertSame([], $peers->all());
+        self::assertSame([], $pullers->all());
         self::assertSame([], $reputations->all());
         self::assertSame([], $history->readDay('site-a', '2026-01-01'));
         self::assertNull($rollups->read('site-a', '2026-01-01'));

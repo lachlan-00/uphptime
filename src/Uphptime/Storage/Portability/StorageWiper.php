@@ -37,6 +37,7 @@ final class StorageWiper
         $peers                = $target->peers->all();
         $peerReputations      = $target->peerReputations->all();
         $maintenanceSchedules = $target->maintenanceSchedules->all();
+        $pullers              = $target->pullers->all();
 
         foreach ($sites as $site) {
             foreach ($target->history->datesWithHistory($site->id) as $date) {
@@ -61,6 +62,10 @@ final class StorageWiper
 
         foreach ($maintenanceSchedules as $schedule) {
             $target->maintenanceSchedules->remove($schedule->id);
+        }
+
+        foreach ($pullers as $puller) {
+            $target->pullers->remove($puller->id);
         }
     }
 }

@@ -46,6 +46,7 @@ use Uphptime\Tests\Storage\InMemoryHistoryRepository;
 use Uphptime\Tests\Storage\InMemoryMaintenanceScheduleRepository;
 use Uphptime\Tests\Storage\InMemoryPeerRepository;
 use Uphptime\Tests\Storage\InMemoryPeerReputationRepository;
+use Uphptime\Tests\Storage\InMemoryPullerRepository;
 use Uphptime\Tests\Storage\InMemoryRollupRepository;
 use Uphptime\Tests\Storage\InMemorySiteRepository;
 
@@ -122,6 +123,7 @@ final class StorageImportCommandTest extends TestCase
             new InMemoryHistoryRepository(),
             new InMemoryRollupRepository(),
             new InMemoryMaintenanceScheduleRepository(),
+            new InMemoryPullerRepository(),
             new AtomicWriter(),
             new Config('data', 300, 90, 10, 240, 900, 'uphptime-test', 'UTC'),
             new StorageCopier(),

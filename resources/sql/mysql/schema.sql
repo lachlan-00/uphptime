@@ -159,5 +159,50 @@ CREATE TABLE IF NOT EXISTS peer_reputation (
     PRIMARY KEY (peer_id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS events (
+    id BIGINT AUTO_INCREMENT,
+    kind VARCHAR(16) NOT NULL,
+    site_id VARCHAR(64) NOT NULL,
+    site_name VARCHAR(255) NOT NULL,
+    groups_json TEXT NOT NULL,
+    occurred_at DATETIME(6) NOT NULL,
+    down_since DATETIME(6) NULL,
+    duration_seconds INT NULL,
+    error TEXT NULL,
+    source VARCHAR(128) NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_events_site_id (site_id, id),
+    KEY idx_events_occurred_at (occurred_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS pullers (
+    id VARCHAR(64) NOT NULL,
+    label VARCHAR(255) NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    scopes_json TEXT NOT NULL,
+    groups_json TEXT NOT NULL,
+    event_kinds_json TEXT NOT NULL,
+    rate_limit_per_minute INT NULL,
+    last_seen_at DATETIME(6) NULL,
+    last_cursor BIGINT NULL,
+    last_key_id VARCHAR(64) NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS puller_keys (
+    id BIGINT AUTO_INCREMENT,
+    puller_id VARCHAR(64) NOT NULL,
+    key_id VARCHAR(64) NOT NULL,
+    secret_hash VARCHAR(128) NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    expires_at DATETIME(6) NULL,
+    last_used_at DATETIME(6) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_puller_keys_key_id (key_id),
+    KEY idx_puller_keys_puller_id (puller_id),
+    CONSTRAINT fk_puller_keys_puller FOREIGN KEY (puller_id) REFERENCES pullers (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 INSERT INTO schema_version (version)
-SELECT 1 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM schema_version);
+SELECT 2 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM schema_version);

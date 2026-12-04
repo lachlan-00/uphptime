@@ -28,20 +28,25 @@ use function DI\factory;
 
 use Psr\Container\ContainerInterface;
 use Uphptime\Config\Config;
+use Uphptime\Storage\EventRepositoryInterface;
 use Uphptime\Storage\HistoryRepositoryInterface;
+use Uphptime\Storage\JsonEventRepository;
 use Uphptime\Storage\JsonHistoryRepository;
 use Uphptime\Storage\JsonMaintenanceScheduleRepository;
 use Uphptime\Storage\JsonPeerRepository;
 use Uphptime\Storage\JsonPeerReputationRepository;
+use Uphptime\Storage\JsonPullerRepository;
 use Uphptime\Storage\JsonRollupRepository;
 use Uphptime\Storage\JsonSiteRepository;
 use Uphptime\Storage\MaintenanceScheduleRepositoryInterface;
 use Uphptime\Storage\Pdo\MySqlDialect;
 use Uphptime\Storage\Pdo\PdoConnectionFactory;
+use Uphptime\Storage\Pdo\PdoEventRepository;
 use Uphptime\Storage\Pdo\PdoHistoryRepository;
 use Uphptime\Storage\Pdo\PdoMaintenanceScheduleRepository;
 use Uphptime\Storage\Pdo\PdoPeerRepository;
 use Uphptime\Storage\Pdo\PdoPeerReputationRepository;
+use Uphptime\Storage\Pdo\PdoPullerRepository;
 use Uphptime\Storage\Pdo\PdoRollupRepository;
 use Uphptime\Storage\Pdo\PdoSiteRepository;
 use Uphptime\Storage\Pdo\PostgreSqlDialect;
@@ -50,6 +55,7 @@ use Uphptime\Storage\Pdo\SchemaMigrator;
 use Uphptime\Storage\Pdo\SqlDialect;
 use Uphptime\Storage\PeerRepositoryInterface;
 use Uphptime\Storage\PeerReputationRepositoryInterface;
+use Uphptime\Storage\PullerRepositoryInterface;
 use Uphptime\Storage\RollupRepositoryInterface;
 use Uphptime\Storage\SiteRepositoryInterface;
 use Uphptime\Support\AtomicWriter;
@@ -65,6 +71,13 @@ return [
     SchemaGuard::class => autowire(),
     SchemaMigrator::class => factory(static fn(ContainerInterface $c): SchemaMigrator => new SchemaMigrator($c->get(Config::class)->storageBackend)),
     SqlDialect::class => factory(static fn(ContainerInterface $c): SqlDialect => $c->get(Config::class)->storageBackend === 'pgsql' ? new PostgreSqlDialect() : new MySqlDialect()),
+    EventRepositoryInterface::class => factory(static function (ContainerInterface $c): EventRepositoryInterface {
+        if ($c->get(Config::class)->storageBackend === 'json') {
+            return new JsonEventRepository($c->get(AtomicWriter::class), $c->get('data.dir') . '/events.json');
+        }
+
+        return new PdoEventRepository($c->get(PDO::class), $c->get(SqlDialect::class));
+    }),
     HistoryRepositoryInterface::class => factory(static function (ContainerInterface $c): HistoryRepositoryInterface {
         $config = $c->get(Config::class);
         if ($config->storageBackend === 'json') {
@@ -95,6 +108,13 @@ return [
         }
 
         return new PdoPeerReputationRepository($c->get(PDO::class), $c->get(SqlDialect::class), $config->peerReputationNeutralScore);
+    }),
+    PullerRepositoryInterface::class => factory(static function (ContainerInterface $c): PullerRepositoryInterface {
+        if ($c->get(Config::class)->storageBackend === 'json') {
+            return new JsonPullerRepository($c->get(AtomicWriter::class), $c->get('data.dir') . '/pullers.json');
+        }
+
+        return new PdoPullerRepository($c->get(PDO::class), $c->get(SqlDialect::class));
     }),
     RollupRepositoryInterface::class => factory(static function (ContainerInterface $c): RollupRepositoryInterface {
         if ($c->get(Config::class)->storageBackend === 'json') {

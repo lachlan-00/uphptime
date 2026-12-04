@@ -33,6 +33,8 @@ use Uphptime\History\HistoryRecord;
 use Uphptime\Peer\Peer;
 use Uphptime\Peer\PeerKey;
 use Uphptime\Peer\PeerReputation;
+use Uphptime\Puller\Puller;
+use Uphptime\Puller\PullerKey;
 use Uphptime\Site\CheckType;
 use Uphptime\Site\MaintenanceRepeatUnit;
 use Uphptime\Site\MaintenanceSchedule;
@@ -46,6 +48,7 @@ use Uphptime\Tests\Storage\InMemoryHistoryRepository;
 use Uphptime\Tests\Storage\InMemoryMaintenanceScheduleRepository;
 use Uphptime\Tests\Storage\InMemoryPeerRepository;
 use Uphptime\Tests\Storage\InMemoryPeerReputationRepository;
+use Uphptime\Tests\Storage\InMemoryPullerRepository;
 use Uphptime\Tests\Storage\InMemoryRollupRepository;
 use Uphptime\Tests\Storage\InMemorySiteRepository;
 
@@ -105,7 +108,10 @@ final class StorageCopierTest extends TestCase
             note: null,
         ));
 
-        $source      = new StorageRepositorySet($sourceSites, $sourcePeers, $sourceReputations, $sourceHistory, $sourceRollups, $sourceSchedules);
+        $sourcePullers = new InMemoryPullerRepository();
+        $sourcePullers->save(new Puller('runbook', 'Runbook', true, [Puller::SCOPE_EVENTS_READ], ['prod'], [], null, [new PullerKey('abc123abc123', 'hash', true, $now)]));
+
+        $source      = new StorageRepositorySet($sourceSites, $sourcePeers, $sourceReputations, $sourceHistory, $sourceRollups, $sourceSchedules, $sourcePullers);
         $destination = new StorageRepositorySet(
             new InMemorySiteRepository(),
             new InMemoryPeerRepository(),
@@ -113,6 +119,7 @@ final class StorageCopierTest extends TestCase
             new InMemoryHistoryRepository(),
             new InMemoryRollupRepository(),
             new InMemoryMaintenanceScheduleRepository(),
+            new InMemoryPullerRepository(),
         );
 
         $summary = (new StorageCopier())->copy($source, $destination);
@@ -123,6 +130,8 @@ final class StorageCopierTest extends TestCase
         self::assertSame(1, $summary->historyRecords);
         self::assertSame(1, $summary->rollups);
         self::assertSame(1, $summary->maintenanceSchedules);
+        self::assertSame(1, $summary->pullers);
+        self::assertNotNull($destination->pullers->findByKeyId('abc123abc123'));
         self::assertNotNull($destination->maintenanceSchedules->find('sched-1'));
 
         $copiedSite = $destination->sites->find('site-a');

@@ -37,5 +37,6 @@ final class StorageCopySummary
         public readonly int $historyRecords,
         public readonly int $rollups,
         public readonly int $maintenanceSchedules = 0,
+        public readonly int $pullers = 0,
     ) {}
 }

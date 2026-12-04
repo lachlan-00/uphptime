@@ -70,7 +70,7 @@ trait PdoRepositoryTestHelpers
 
     private function truncateAll(PDO $pdo): void
     {
-        foreach (['peer_target_allowlist', 'peer_keys', 'peers', 'history', 'rollups', 'sites', 'peer_reputation', 'schema_version'] as $table) {
+        foreach (['puller_keys', 'pullers', 'events', 'peer_target_allowlist', 'peer_keys', 'peers', 'history', 'rollups', 'sites', 'peer_reputation', 'schema_version'] as $table) {
             $pdo->exec('DELETE FROM ' . $table);
         }
     }

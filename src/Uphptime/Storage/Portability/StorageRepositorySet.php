@@ -29,6 +29,7 @@ use Uphptime\Storage\HistoryRepositoryInterface;
 use Uphptime\Storage\MaintenanceScheduleRepositoryInterface;
 use Uphptime\Storage\PeerRepositoryInterface;
 use Uphptime\Storage\PeerReputationRepositoryInterface;
+use Uphptime\Storage\PullerRepositoryInterface;
 use Uphptime\Storage\RollupRepositoryInterface;
 use Uphptime\Storage\SiteRepositoryInterface;
 
@@ -45,11 +46,12 @@ final class StorageRepositorySet
         public readonly HistoryRepositoryInterface $history,
         public readonly RollupRepositoryInterface $rollups,
         public readonly MaintenanceScheduleRepositoryInterface $maintenanceSchedules,
+        public readonly PullerRepositoryInterface $pullers,
     ) {}
 
     // Cheap enough to check directly: history/rollups can't meaningfully exist without a site to own them.
     public function isEmpty(): bool
     {
-        return $this->sites->all() === [] && $this->peers->all() === [] && $this->peerReputations->all() === [] && $this->maintenanceSchedules->all() === [];
+        return $this->sites->all() === [] && $this->peers->all() === [] && $this->peerReputations->all() === [] && $this->maintenanceSchedules->all() === [] && $this->pullers->all() === [];
     }
 }

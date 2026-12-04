@@ -37,7 +37,7 @@ use Throwable;
 final class SchemaMigrator
 {
     // Bump this and add a migrate<N>() method plus an entry in migrate() for every schema change that needs more than adding a column or index.
-    public const CURRENT_VERSION = 1;
+    public const CURRENT_VERSION = 2;
 
     private const MISSING_TABLE_SQLSTATES = ['42S02', '42P01'];
 
@@ -240,6 +240,8 @@ final class SchemaMigrator
         match ($version) {
             // Baseline: the missing column and index installation that follows brings a pre-versioning database to this version.
             1 => null,
+            // Adds the events, pullers and puller_keys tables, which the schema statements create.
+            2 => null,
             default => throw new SchemaVersionException(sprintf('No upgrade is defined for schema version %d.', $version)),
         };
     }

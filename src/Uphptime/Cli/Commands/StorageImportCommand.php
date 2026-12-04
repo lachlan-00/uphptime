@@ -34,6 +34,7 @@ use Uphptime\Storage\JsonHistoryRepository;
 use Uphptime\Storage\JsonMaintenanceScheduleRepository;
 use Uphptime\Storage\JsonPeerRepository;
 use Uphptime\Storage\JsonPeerReputationRepository;
+use Uphptime\Storage\JsonPullerRepository;
 use Uphptime\Storage\JsonRollupRepository;
 use Uphptime\Storage\JsonSiteRepository;
 use Uphptime\Storage\MaintenanceScheduleRepositoryInterface;
@@ -42,6 +43,7 @@ use Uphptime\Storage\PeerReputationRepositoryInterface;
 use Uphptime\Storage\Portability\StorageCopier;
 use Uphptime\Storage\Portability\StorageRepositorySet;
 use Uphptime\Storage\Portability\StorageWiper;
+use Uphptime\Storage\PullerRepositoryInterface;
 use Uphptime\Storage\RollupRepositoryInterface;
 use Uphptime\Storage\SiteRepositoryInterface;
 use Uphptime\Support\AtomicWriter;
@@ -59,6 +61,7 @@ final class StorageImportCommand implements CommandInterface
         private readonly HistoryRepositoryInterface $history,
         private readonly RollupRepositoryInterface $rollups,
         private readonly MaintenanceScheduleRepositoryInterface $maintenanceSchedules,
+        private readonly PullerRepositoryInterface $pullers,
         private readonly AtomicWriter $writer,
         private readonly Config $config,
         private readonly StorageCopier $copier,
@@ -77,7 +80,7 @@ final class StorageImportCommand implements CommandInterface
             return 1;
         }
 
-        $destination = new StorageRepositorySet($this->sites, $this->peers, $this->peerReputations, $this->history, $this->rollups, $this->maintenanceSchedules);
+        $destination = new StorageRepositorySet($this->sites, $this->peers, $this->peerReputations, $this->history, $this->rollups, $this->maintenanceSchedules, $this->pullers);
 
         if (!isset($options['force']) && !$destination->isEmpty()) {
             $this->output->writeErrorLine(json_encode([
@@ -102,6 +105,7 @@ final class StorageImportCommand implements CommandInterface
             'history_records' => $summary->historyRecords,
             'rollups' => $summary->rollups,
             'maintenance_schedules' => $summary->maintenanceSchedules,
+            'pullers' => $summary->pullers,
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
 
         return 0;
@@ -116,6 +120,7 @@ final class StorageImportCommand implements CommandInterface
             new JsonHistoryRepository($dir . '/history'),
             new JsonRollupRepository($this->writer, $dir . '/rollups'),
             new JsonMaintenanceScheduleRepository($this->writer, $dir . '/maintenance_schedules.json'),
+            new JsonPullerRepository($this->writer, $dir . '/pullers.json'),
         );
     }
 }

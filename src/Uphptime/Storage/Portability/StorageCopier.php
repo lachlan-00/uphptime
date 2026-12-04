@@ -53,6 +53,12 @@ final class StorageCopier
             $destination->maintenanceSchedules->save($schedule);
         }
 
+        $pullers = $source->pullers->all();
+        foreach ($pullers as $puller) {
+            $destination->pullers->save($puller);
+        }
+
+        // Events are not copied: the feed is transient, its ids restart, and the feed API signals a cursor reset.
         $historyRecords = 0;
         $rollups        = 0;
         foreach ($sites as $site) {
@@ -72,6 +78,6 @@ final class StorageCopier
             }
         }
 
-        return new StorageCopySummary(count($sites), count($peers), count($peerReputations), $historyRecords, $rollups, count($maintenanceSchedules));
+        return new StorageCopySummary(count($sites), count($peers), count($peerReputations), $historyRecords, $rollups, count($maintenanceSchedules), count($pullers));
     }
 }
