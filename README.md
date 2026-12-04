@@ -384,7 +384,7 @@ JSON is the default backend. To use MySQL or PostgreSQL, set `storage_backend` t
 php bin/uphptime storage:install
 ```
 
-The database records a schema version in `schema_version` (currently `1`). After updating uPHPtime,
+The database records a schema version in `schema_version` (currently `2`). After updating uPHPtime,
 run `storage:upgrade` before anything else: every other command and the API refuse to use a SQL database
 whose schema version differs from the one the release requires, and say so. A failed upgrade step
 leaves the database at the last completed version and exits 1, so it can be fixed and rerun.
@@ -491,6 +491,41 @@ For scripts, set `REPORT_API_KEY` to the configured key and send it as a bearer 
 curl -H "Authorization: Bearer ${REPORT_API_KEY}" \
   "https://node.example.com/report/v1/overview?period=month&group=prod"
 ```
+
+## Event feed for scripts
+
+The node records a `down` event once a failure is confirmed, and a `recovered` event when that
+site comes back; a recovery is only ever reported for a down that was reported. Downs during
+maintenance and inconclusive results are not reported. Read the feed locally with
+`php bin/uphptime events:list --after=0`, or let a script poll it over HTTP with its own key:
+
+```sh
+php bin/uphptime pullers:add --id=runbook --label="Azure runbook" --groups=prod --events=down,recovered
+curl -H "Authorization: Bearer $UPHPTIME_PULLER_TOKEN" "https://node.example.com/events/v1/feed?after=0"
+```
+
+`pullers:add` prints the token once and stores only a hash of it; `--groups` and `--events` limit
+what that puller can read, and `--rate-limit` and `--expires` bound its use. Rotate a key with
+`pullers:keys:rotate` (the old key keeps working for `--overlap-hours`, 24 by default), revoke one
+with `pullers:keys:retire`, and see when each puller last polled with `pullers:list`.
+
+Send the `next_after` of each response as `after` on the next request. The response also carries
+`status.last_check_at`: a poll that fails or times out means the node is unreachable, and a
+`last_check_at` older than a few check intervals means it is up but no longer checking. Run the
+poller on a different host or network from the node so both cases are noticed. The feed needs
+`pinger_enabled`, the same as the rest of the HTTP API.
+
+### Poller scripts
+
+[`docs/examples/poll-events.ps1`](https://github.com/lachlan-00/uphptime/blob/main/docs/examples/poll-events.ps1) (PowerShell, for a scheduled task or an automation runbook) and [`docs/examples/poll-events.sh`](https://github.com/lachlan-00/uphptime/blob/main/docs/examples/poll-events.sh) (POSIX shell with `curl` and `jq`, for cron or a systemd timer) poll the feed. To use one:
+
+1. On the node, create a puller and copy the token it prints; it is shown only once: `php bin/uphptime pullers:add --id=runbook --label="Azure runbook" --groups=prod --events=down,recovered`.
+2. On the machine that runs the script, set `UPHPTIME_URL` (for example `https://node.example.com`) and `UPHPTIME_PULLER_TOKEN`, ideally from a secret store.
+3. Run the script every minute or so and replace its `Send-Alert` / `send_alert` function with your own action.
+
+Each script times out and retries a request, and keeps its cursor and alert state in a state file. It alerts once when the node is unreachable (after two failed polls in a row), once when the node answers but has stopped checking, and once when the key is rejected, then again when each recovers. Exit codes are `0` healthy, `1` unreachable, `2` key rejected and `3` not checking. To watch a second node, run the script again with that node's URL, token and a different state file.
+
+Everything about notifications, including the planned push channels, is in [`docs/notifications.md`](https://github.com/lachlan-00/uphptime/blob/main/docs/notifications.md).
 
 ## Development
 

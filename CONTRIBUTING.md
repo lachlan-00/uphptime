@@ -52,6 +52,7 @@ namespace maps to `tests/Uphptime/`, which generally mirrors the source tree.
 | `src/Uphptime/Pinger/`                   | Execution of delegated checks, DNS and egress policy, HTTP/TCP/ICMP probes and caching                      |
 | `src/Uphptime/Site/`, `History/`         | Site configuration, runtime state and state transitions; history records and rollups                        |
 | `src/Uphptime/Peer/`                     | Peer configuration, selection and reputation                                                                |
+| `src/Uphptime/Notification/`, `Puller/`  | Confirmed down/recovered events and the pullers (feed clients, their keys and filters) that read them        |
 | `src/Uphptime/Reporting/`, `Scheduling/` | Reports, rollups and retention; run budgets and locks                                                       |
 | `src/Uphptime/Storage/`                  | Repository interfaces, JSON and PDO implementations, and import/export                                      |
 | `src/Uphptime/Config/`, `Support/`       | Configuration loading and shared infrastructure such as clock and filesystem helpers                        |
@@ -70,6 +71,10 @@ require confirmation or canary verification. The resulting outcome is applied th
 `Site/SiteStateMachine`, and history and site state are persisted through repository
 interfaces. Reporting reads history and rollups, including maintenance and inconclusive
 outcome handling.
+
+When a confirmed result moves a site to down, or back up after a reported down, `Notification/EventRecorder`
+appends a feed event before the new state is saved. The site's latest event is the only record of what was
+reported, so a crash between the two is repaired by the next check and an event is never reported twice.
 
 On the receiving node, `POST /peer/v1/check-site` passes through HMAC middleware and an API
 action to the pinger executor. Pinger-side checks apply egress policy and may use a cache.

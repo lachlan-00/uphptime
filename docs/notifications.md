@@ -1,0 +1,161 @@
+# Notifications
+
+uPHPtime tells you about outages in two ways that use the same events:
+
+| | Pull (available now) | Push (planned) |
+| --- | --- | --- |
+| How | Your script polls `/events/v1/feed` | The node sends to ntfy, a webhook, a command or email |
+| Speed | As fast as you poll | Immediate |
+| Node itself down | **Detected**: the poll fails | Not detected: a dead node sends nothing |
+| Best for | Runbooks, cron, anything you script | Phones and chat |
+
+Use both: push for speed, and one poller on a different host or network as the safety net for the node being down or no longer checking.
+
+## Events
+
+- A `down` event is recorded when a failure is confirmed by the peers, once per outage.
+- A `recovered` event follows when the site comes back, and carries how long it was down. A recovery is only ever recorded for a `down` that was recorded, so every `down` gets a `recovered`.
+- Nothing is recorded during maintenance or for inconclusive checks. A site still down when maintenance ends is reported by its next check.
+- There is no escalation or repeat reminder.
+
+An event looks like this:
+
+```json
+{
+  "id": 42,
+  "kind": "down",
+  "site_id": "shop",
+  "site_name": "Shop",
+  "groups": ["prod"],
+  "occurred_at": "2026-12-04T09:15:02+00:00",
+  "down_since": "2026-12-04T09:13:01+00:00",
+  "duration_seconds": null,
+  "error": "Connection timed out",
+  "source": "local"
+}
+```
+
+`duration_seconds` is set on `recovered` events. `id` only ever increases on one node, so it is the cursor and the key for removing duplicates.
+
+## Pull: the event feed
+
+### 1. Create access
+
+Each script gets its own key (a "puller"), created on the node:
+
+```sh
+php bin/uphptime pullers:add --id=runbook --label="Azure runbook" --groups=prod --events=down,recovered
+```
+
+The command prints a token like `uph_<key id>.<secret>`. **It is shown once**, and only a hash is stored, so copy it into your secret store now. Options:
+
+| Option | Meaning |
+| --- | --- |
+| `--id` | Short name for the puller (required) |
+| `--label` | Human description (required) |
+| `--groups` | Only events for these groups (comma separated; default all) |
+| `--events` | `down`, `recovered` or both (default both) |
+| `--rate-limit` | Requests per minute (default 60) |
+| `--expires` | When the key stops working |
+
+The feed needs `pinger_enabled`, like the rest of the HTTP API.
+
+### 2. Manage keys
+
+```sh
+php bin/uphptime pullers:list                 # puller settings, last poll time and cursor
+php bin/uphptime pullers:set --id=runbook ... # change filters, rate limit or enabled state
+php bin/uphptime pullers:keys:rotate --id=runbook   # new key; the old one works for 24 hours (--overlap-hours)
+php bin/uphptime pullers:keys:retire --id=runbook --key-id=<key id>   # revoke one key now
+php bin/uphptime pullers:remove --id=runbook
+php bin/uphptime events:list --after=0        # read the feed locally
+```
+
+Rotate by running `pullers:keys:rotate`, putting the new token in your script, and letting the old key expire.
+
+### 3. Poll
+
+```sh
+curl -H "Authorization: Bearer $UPHPTIME_PULLER_TOKEN" "https://node.example.com/events/v1/feed?after=0&limit=100"
+```
+
+| Field | Meaning |
+| --- | --- |
+| `events` | Events after `after`, oldest first, limited to what this puller may read |
+| `next_after` | Send this as `after` on the next request |
+| `has_more` | More events are waiting: poll again straight away |
+| `cursor_reset` | Your `after` was ahead of the node (restored or migrated storage), so the feed restarted from the oldest event |
+| `latest_id` | Newest event id on the node |
+| `node_time` | The node's clock |
+| `status.last_check_at` | When the node last checked any site |
+| `status.check_interval_seconds`, `status.stale_after_seconds` | How often it should check, and when it counts as stalled |
+
+Save `next_after` only after you have handled the events, so a crash re-delivers them instead of skipping them. Delivery is at least once: remove duplicates by `id`.
+
+Errors: `401` for any key problem (the same answer for unknown, wrong, disabled or expired keys), `422` for a bad `after` or `limit`, `429` with `Retry-After` when over the rate limit.
+
+### 4. Ready-made pollers
+
+- [`examples/poll-events.ps1`](examples/poll-events.ps1): PowerShell, for a scheduled task or an automation runbook.
+- [`examples/poll-events.sh`](examples/poll-events.sh): POSIX shell with `curl` and `jq`, for cron or a systemd timer.
+
+Set `UPHPTIME_URL` and `UPHPTIME_PULLER_TOKEN`, run them every minute or so, and replace `Send-Alert` / `send_alert` with your own action. Each header repeats the access steps above.
+
+They time out and retry requests, and alert once, then once again on recovery, for each of:
+
+| Situation | Meaning | Exit code |
+| --- | --- | --- |
+| Node unreachable | Two polls in a row failed or timed out | 1 |
+| Key rejected | Revoked, expired or wrong; not retried | 2 |
+| Not checking | The node answers but `last_check_at` is older than `stale_after_seconds` | 3 |
+
+Healthy runs exit `0`. To watch a second node, run the script again with that node's URL, token and a different state file (`-StateFile` / `STATE_FILE`); event ids are per node.
+
+Run the poller somewhere other than the node, otherwise an outage takes the alert down with it.
+
+### Troubleshooting
+
+- **401 on every poll:** check the whole token was copied, the puller is enabled (`pullers:list`), and the key has not expired or been retired.
+- **429:** lower the polling rate or raise `--rate-limit`.
+- **Empty `events` but you expect some:** check the puller's `--groups` and `--events` filters.
+- **`cursor_reset: true`:** expected after a restore; handle the events again, deduplicating on your side.
+- **"Not checking" alert:** the node is up but `check:run` is not running; check its timer or cron.
+
+## Push channels (planned)
+
+Not built yet. Each channel will read the same events as the feed, so push and pull never disagree.
+
+### Delivery
+
+- Sending is queued, not inline, so a slow channel never delays a check. A `notify:run` command sends due deliveries and retries with backoff (1, 5, 15, 60 minutes) before marking one `dead` with its reason.
+- Delivery is at least once. Receivers must remove duplicates using the event `id`.
+- A `recovered` is only sent after its `down` was delivered or went `dead`.
+- `notify:test <channel>` sends a harmless test message, and `notify:list` shows pending, failed and dead deliveries.
+- An optional flap window holds a `down` for a set time and sends neither it nor its `recovered` if the site comes back inside the window. The feed still shows every event.
+- Each channel can filter by group and event kind, like a puller.
+- Secrets are referenced from environment variables, never stored in exports, logs or events.
+
+### Channels
+
+| Channel | For | Notes |
+| --- | --- | --- |
+| ntfy | Android push | Self-hostable. `down` is high priority. The Android app subscribes to the topic. Use HTTPS so push can wake the phone |
+| Webhook | Teams, Slack, Power Automate, Logic Apps | Signed JSON POST, below |
+| Local command | Anything on the node's host | Runs a fixed executable with the event as JSON on stdin; no shell, with a timeout |
+| Microsoft Graph email | Exchange Online | OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH needed |
+| SMTP | Relays and your own mail server | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
+
+HTTP channels use the node's outbound HTTP client with timeouts, and refuse private-range targets unless explicitly allowed.
+
+### Webhook contract
+
+The body is the event JSON shown above. Headers:
+
+- `X-Uphptime-Event-Id`: the event `id`, for removing duplicates.
+- `X-Uphptime-Attempt`: the delivery attempt number.
+- `X-Uphptime-Timestamp`: when it was sent, so you can reject old replays.
+- `X-Uphptime-Signature`: `sha256=` plus the hex HMAC-SHA256 of the raw body using the channel's secret.
+
+Verify the signature on the raw bytes before parsing, compare in constant time, and reject timestamps older than five minutes. Reply `2xx` to accept. `429` and `5xx` or a timeout are retried (`Retry-After` is honoured); any other `4xx` is not retried and the delivery goes `dead`.
+
+Receiver recipes (Teams, Slack, Power Automate and Graph app setup) will be added with each channel.
