@@ -29,6 +29,7 @@ use Slim\Factory\AppFactory;
 use Slim\Routing\RouteCollectorProxy;
 use Uphptime\Api\Dispatcher;
 use Uphptime\Api\HmacAuthMiddleware;
+use Uphptime\Api\PullerAuthMiddleware;
 use Uphptime\Api\ReportApiKeyMiddleware;
 use Uphptime\Config\Config;
 use Uphptime\DicBuilder;
@@ -92,6 +93,11 @@ $app->get('/challenge/v1/{site}', function (ServerRequestInterface $request, Res
 $app->map(['GET', 'OPTIONS'], '/report/v1/overview', function (ServerRequestInterface $request) use ($container): ResponseInterface {
     return $container->get(Dispatcher::class)->dispatch('report.overview', $request);
 })->add($container->get(ReportApiKeyMiddleware::class));
+
+// For a poller script, not a browser: a puller's bearer key (PullerAuthMiddleware) with no CORS, so only server-side clients can read it.
+$app->get('/events/v1/feed', function (ServerRequestInterface $request) use ($container): ResponseInterface {
+    return $container->get(Dispatcher::class)->dispatch('events.feed', $request);
+})->add($container->get(PullerAuthMiddleware::class));
 
 // Catch-all fallback: any request that didn't match a route above gets a clean 404 JSON response
 // instead of Slim's HttpNotFoundException, which produces noisy PHP error log entries without the

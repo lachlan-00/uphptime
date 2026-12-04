@@ -45,7 +45,8 @@ final class OpenApiSpecBuilder
                 'description' => 'The REST surface one uPHPtime node exposes: to its trusted peers (delegated '
                     . 'checks, HMAC-signed), to the public internet (the result-attestation challenge '
                     . 'token, deliberately unauthenticated), and to its own dashboard client (the report '
-                    . 'API, a single bearer key). Generated from '
+                    . 'API, a single bearer key) and to its own poller scripts (the event feed, '
+                    . 'per-client bearer keys). Generated from '
                     . 'Uphptime\\Api\\OpenApi\\OpenApiSpecBuilder - run "composer api:docs" after changing '
                     . "any action, the dispatcher, or public/index.php's routes.",
             ],
@@ -65,11 +66,13 @@ final class OpenApiSpecBuilder
                 ['name' => 'peer', 'description' => 'HMAC-signed, pairwise-trusted peer-to-peer calls.'],
                 ['name' => 'challenge', 'description' => 'Unauthenticated result-attestation support.'],
                 ['name' => 'report', 'description' => "Bearer-keyed read access for an owner's own dashboard client."],
+                ['name' => 'events', 'description' => 'Per-client bearer-keyed feed of confirmed down and recovered events, for poller scripts.'],
             ],
             'paths' => [
                 '/peer/v1/check-site' => $this->checkSitePath(),
                 '/challenge/v1/{site}' => $this->challengeTokenPath(),
                 '/report/v1/overview' => $this->reportOverviewPath(),
+                '/events/v1/feed' => $this->eventFeedPath(),
             ],
             'components' => [
                 'securitySchemes' => $this->securitySchemes(),
@@ -229,6 +232,59 @@ final class OpenApiSpecBuilder
                         'description' => 'The authenticated peer attribute was unexpectedly missing - an '
                             . 'internal wiring fault, not a caller error.',
                         'headers' => $signatureHeaders,
+                        'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/ErrorResponse']]],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function eventFeedPath(): array
+    {
+        return [
+            'get' => [
+                'operationId' => 'getEventFeed',
+                'tags' => ['events'],
+                'summary' => 'Confirmed down and recovered events after a cursor, plus whether checks are still running.',
+                'description' => 'For a poller script, not a browser (no CORS). Each puller has its own key from '
+                    . '"bin/uphptime pullers:add", and the node applies that puller\'s group and event-kind filters. '
+                    . 'Send the "next_after" of the previous response as "after"; events are never skipped and a '
+                    . 'down is always followed by its recovery. "status.last_check_at" is the newest check across '
+                    . 'enabled sites: when it is older than a few check intervals the node is up but not checking. '
+                    . 'A request that fails or times out means the node itself is unreachable.',
+                'security' => [['PullerBearerAuth' => []]],
+                'parameters' => [
+                    [
+                        'name' => 'after',
+                        'in' => 'query',
+                        'required' => false,
+                        'schema' => ['type' => 'integer', 'minimum' => 0, 'default' => 0],
+                        'description' => 'Return only events with a larger id. A value above "latest_id" restarts the feed from the oldest event and sets "cursor_reset".',
+                    ],
+                    [
+                        'name' => 'limit',
+                        'in' => 'query',
+                        'required' => false,
+                        'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500, 'default' => 100],
+                        'description' => 'The most events to return; larger values are capped at 500.',
+                    ],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'The matching events, oldest first.',
+                        'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/EventFeedResponse']]],
+                    ],
+                    '401' => [
+                        'description' => 'Missing, wrong, expired or disabled key, or a puller without the events:read scope.',
+                        'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/ErrorResponse']]],
+                    ],
+                    '422' => [
+                        'description' => 'A non-numeric "after" or "limit".',
+                        'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/ErrorResponse']]],
+                    ],
+                    '429' => [
+                        'description' => "Over this puller's request rate; retry after the Retry-After seconds.",
                         'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/ErrorResponse']]],
                     ],
                 ],
@@ -444,6 +500,43 @@ final class OpenApiSpecBuilder
                     'self_sourced_percent' => ['type' => 'number', 'nullable' => true],
                 ],
             ],
+            'EventFeedResponse' => [
+                'type' => 'object',
+                'required' => ['node_time', 'latest_id', 'cursor_reset', 'next_after', 'has_more', 'status', 'events'],
+                'properties' => [
+                    'node_time' => ['type' => 'string', 'format' => 'date-time'],
+                    'latest_id' => ['type' => 'integer', 'description' => 'The newest event id on the node, whatever this puller may see.'],
+                    'cursor_reset' => ['type' => 'boolean', 'description' => 'True when "after" was ahead of the node\'s newest id, for example after restored storage.'],
+                    'next_after' => ['type' => 'integer', 'description' => 'Send this as "after" next time; it also passes events this puller may not see.'],
+                    'has_more' => ['type' => 'boolean'],
+                    'status' => [
+                        'type' => 'object',
+                        'required' => ['last_check_at', 'check_interval_seconds', 'stale_after_seconds'],
+                        'properties' => [
+                            'last_check_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+                            'check_interval_seconds' => ['type' => 'integer'],
+                            'stale_after_seconds' => ['type' => 'integer'],
+                        ],
+                    ],
+                    'events' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/NotificationEvent']],
+                ],
+            ],
+            'NotificationEvent' => [
+                'type' => 'object',
+                'required' => ['id', 'kind', 'site_id', 'site_name', 'groups', 'occurred_at', 'source'],
+                'properties' => [
+                    'id' => ['type' => 'integer'],
+                    'kind' => ['type' => 'string', 'enum' => ['down', 'recovered']],
+                    'site_id' => ['type' => 'string'],
+                    'site_name' => ['type' => 'string'],
+                    'groups' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    'occurred_at' => ['type' => 'string', 'format' => 'date-time'],
+                    'down_since' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true, 'description' => 'For a recovery, when the matching down was reported.'],
+                    'duration_seconds' => ['type' => 'integer', 'nullable' => true, 'description' => 'For a recovery, how long the site was reported down.'],
+                    'error' => ['type' => 'string', 'nullable' => true],
+                    'source' => ['type' => 'string', 'description' => 'Where the confirming check ran: "self" or a peer.'],
+                ],
+            ],
             'ErrorResponse' => [
                 'type' => 'object',
                 'required' => ['error'],
@@ -476,6 +569,11 @@ final class OpenApiSpecBuilder
                     . 'the signature must match the exact body sent. Swagger UI does not sign requests automatically. '
                     . 'Authenticated responses have a separate signature over the request ID, response timestamp, '
                     . 'HTTP status and lowercase hex SHA-256 body hash, newline-joined in that order.',
+            ],
+            'PullerBearerAuth' => [
+                'type' => 'http',
+                'scheme' => 'bearer',
+                'description' => 'A puller key from "bin/uphptime pullers:add", shaped "uph_<key id>.<secret>" and shown only once. Only a hash is stored on the node.',
             ],
             'ReportBearerAuth' => [
                 'type' => 'http',

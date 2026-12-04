@@ -31,6 +31,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Slim\Psr7\Factory\ResponseFactory;
 use Uphptime\Api\Actions\ChallengeTokenAction;
 use Uphptime\Api\Actions\CheckSiteAction;
+use Uphptime\Api\Actions\EventFeedAction;
 use Uphptime\Api\Actions\ReportOverviewAction;
 use Uphptime\Api\ChallengeToken\ChallengeTokenStoreInterface;
 use Uphptime\Api\ChallengeToken\JsonChallengeTokenStore;
@@ -38,6 +39,7 @@ use Uphptime\Api\Client\HttpPeerCheckClient;
 use Uphptime\Api\Client\PeerCheckClientInterface;
 use Uphptime\Api\Dispatcher;
 use Uphptime\Api\HmacAuthMiddleware;
+use Uphptime\Api\PullerAuthMiddleware;
 use Uphptime\Api\ReportApiKeyMiddleware;
 use Uphptime\Api\Security\ClockSkewValidator;
 use Uphptime\Api\Security\JsonNonceStore;
@@ -63,10 +65,12 @@ return [
         $c->get(ResponseFactoryInterface::class),
     )),
     ClockSkewValidator::class => autowire(),
+    EventFeedAction::class => autowire(),
     Dispatcher::class => factory(static fn(ContainerInterface $c): Dispatcher => new Dispatcher([
         'peer.check_site' => $c->get(CheckSiteAction::class),
         'challenge.get_token' => $c->get(ChallengeTokenAction::class),
         'report.overview' => $c->get(ReportOverviewAction::class),
+        'events.feed' => $c->get(EventFeedAction::class),
     ])),
     HmacAuthMiddleware::class => autowire(),
     HmacSignerInterface::class => autowire(HmacSigner::class),
@@ -74,6 +78,7 @@ return [
         static fn(ContainerInterface $c): NonceStoreInterface => new JsonNonceStore($c->get(AtomicWriter::class), $c->get('data.dir') . '/peer_runtime/nonces'),
     ),
     PeerCheckClientInterface::class => autowire(HttpPeerCheckClient::class),
+    PullerAuthMiddleware::class => autowire(),
     RateLimiterInterface::class => factory(
         static fn(ContainerInterface $c): RateLimiterInterface => new JsonRateLimiter($c->get(AtomicWriter::class), $c->get('data.dir') . '/peer_runtime/rate_limits'),
     ),

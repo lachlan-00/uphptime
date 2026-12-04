@@ -32,14 +32,21 @@ use Uphptime\Api\OpenApi\OpenApiSpecBuilder;
 use Uphptime\Api\Signing\HmacSigner;
 use Uphptime\Api\Signing\RequestCanonicalizer;
 use Uphptime\Api\Signing\SignatureHeaders;
+use Uphptime\Notification\EventKind;
+use Uphptime\Notification\NotificationEvent;
 use Uphptime\Peer\Peer;
 use Uphptime\Peer\PeerKey;
+use Uphptime\Puller\Puller;
+use Uphptime\Puller\PullerKey;
+use Uphptime\Puller\PullerToken;
 use Uphptime\Site\ChallengeDelivery;
 use Uphptime\Site\CheckType;
 use Uphptime\Site\Site;
 use Uphptime\Site\SiteRuntimeState;
 use Uphptime\Site\SiteState;
+use Uphptime\Storage\JsonEventRepository;
 use Uphptime\Storage\JsonPeerRepository;
+use Uphptime\Storage\JsonPullerRepository;
 use Uphptime\Storage\JsonSiteRepository;
 use Uphptime\Support\AtomicWriter;
 use Uphptime\Tests\Support\OpenApiResponseValidator;
@@ -63,6 +70,7 @@ final class OpenApiContractTest extends TestCase
     private static string $monitoredSiteDocRoot;
     private static SpawnedPhpServer $node;
     private static string $nodeDir;
+    private static string $pullerToken;
     private static OpenApiResponseValidator $validator;
 
     public static function setUpBeforeClass(): void
@@ -76,6 +84,7 @@ final class OpenApiContractTest extends TestCase
         self::writeNodeConfig(self::$nodeDir, self::REPORT_API_KEY);
         self::seedPeer(self::$nodeDir);
         self::seedSite(self::$nodeDir);
+        self::seedPuller(self::$nodeDir);
 
         $repoRoot   = dirname(__DIR__, 4);
         self::$node = new SpawnedPhpServer($repoRoot . '/public', $repoRoot . '/public/index.php', [
@@ -109,6 +118,27 @@ final class OpenApiContractTest extends TestCase
             [],
             [new PeerKey(self::KEY_ID, self::SECRET, false, true, true, new DateTimeImmutable())],
         ));
+    }
+
+    private static function seedPuller(string $nodeDir): void
+    {
+        $generated         = PullerToken::generate();
+        self::$pullerToken = $generated['token'];
+
+        (new JsonPullerRepository(new AtomicWriter(), $nodeDir . '/data/pullers.json'))->save(new Puller(
+            'contract-puller',
+            'contract-puller',
+            true,
+            [Puller::SCOPE_EVENTS_READ],
+            [],
+            [],
+            null,
+            [new PullerKey($generated['keyId'], $generated['hash'], true, new DateTimeImmutable())],
+        ));
+
+        $events = new JsonEventRepository(new AtomicWriter(), $nodeDir . '/data/events.json');
+        $down   = $events->append(new NotificationEvent(0, EventKind::Down, self::SITE_ID, 'Demo site', ['prod'], new DateTimeImmutable('2026-01-01T00:00:00+00:00'), null, null, 'bad_status', 'self'));
+        $events->append(new NotificationEvent(0, EventKind::Recovered, self::SITE_ID, 'Demo site', ['prod'], new DateTimeImmutable('2026-01-01T00:10:00+00:00'), $down->occurredAt, 600, null, 'self'));
     }
 
     private static function seedSite(string $nodeDir): void
@@ -216,6 +246,48 @@ final class OpenApiContractTest extends TestCase
         self::assertSame(200, $status);
         self::assertSame([], self::$validator->errorsFor('/peer/v1/check-site', 'post', 200, $body));
         self::assertArrayHasKey(strtolower(SignatureHeaders::SIGNATURE), $headers, '200 responses are post-auth and must be signed');
+    }
+
+    public function testEventFeedHonoursTheCursor(): void
+    {
+        [$status, , $body] = $this->rawGetWithAuthorization(self::$node, '/events/v1/feed?after=1', 'Bearer ' . self::$pullerToken);
+
+        self::assertSame(200, $status);
+        self::assertSame([2], array_column($body['events'], 'id'));
+        self::assertSame(2, $body['next_after']);
+    }
+
+    public function testEventFeedRejectsTheReportKey(): void
+    {
+        [$status] = $this->rawGetWithAuthorization(self::$node, '/events/v1/feed', 'Bearer ' . self::REPORT_API_KEY);
+
+        self::assertSame(401, $status);
+    }
+
+    public function testEventFeedWithAnInvalidCursorIs422AndMatchesSchema(): void
+    {
+        [$status, , $body] = $this->rawGetWithAuthorization(self::$node, '/events/v1/feed?after=abc', 'Bearer ' . self::$pullerToken);
+
+        self::assertSame(422, $status);
+        self::assertSame([], self::$validator->errorsFor('/events/v1/feed', 'get', 422, $body));
+    }
+
+    public function testEventFeedWithAValidKeyIs200AndMatchesSchema(): void
+    {
+        [$status, $headers, $body] = $this->rawGetWithAuthorization(self::$node, '/events/v1/feed', 'Bearer ' . self::$pullerToken);
+
+        self::assertSame(200, $status);
+        self::assertSame([], self::$validator->errorsFor('/events/v1/feed', 'get', 200, $body));
+        self::assertSame([1, 2], array_column($body['events'], 'id'));
+        self::assertSame('no-store', $headers['cache-control'] ?? null);
+    }
+
+    public function testEventFeedWithAWrongKeyIs401AndMatchesSchema(): void
+    {
+        [$status, , $body] = $this->rawGetWithAuthorization(self::$node, '/events/v1/feed', 'Bearer uph_000000000000.' . str_repeat('a', 43));
+
+        self::assertSame(401, $status);
+        self::assertSame([], self::$validator->errorsFor('/events/v1/feed', 'get', 401, $body));
     }
 
     public function testReportOverviewUnconfiguredNodeIs404AndMatchesSchema(): void
