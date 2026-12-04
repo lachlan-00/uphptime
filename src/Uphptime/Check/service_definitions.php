@@ -43,6 +43,7 @@ use Uphptime\Check\SiteRechecker;
 use Uphptime\Check\Tcp\StreamTcpClient;
 use Uphptime\Check\Tcp\TcpChecker;
 use Uphptime\Config\Config;
+use Uphptime\Notification\EventRecorder;
 use Uphptime\Peer\PeerReputationScorer;
 use Uphptime\Peer\PeerSelectorInterface;
 use Uphptime\Reporting\RetentionPruner;
@@ -99,6 +100,7 @@ return [
         $c->get(PeerResultAcquirer::class),
         $c->get(DownConfirmer::class),
         $c->get(CanarySampler::class),
+        $c->get(EventRecorder::class),
     )),
     SiteRechecker::class => factory(static fn(ContainerInterface $c): SiteRechecker => new SiteRechecker(
         $c->get(SiteRepositoryInterface::class),
@@ -111,6 +113,7 @@ return [
         $c->get('check.self.http_keyword_checker'),
         $c->get('check.self.tcp_checker'),
         $c->get('check.self.icmp_checker'),
+        $c->get(EventRecorder::class),
     )),
     DownConfirmer::class => factory(static function (ContainerInterface $c): DownConfirmer {
         $config = $c->get(Config::class);
@@ -141,6 +144,7 @@ return [
         $c->get(AttestationVerifier::class),
         $c->get(Config::class)->maxDelegatesPerAcquisition,
     )),
+    EventRecorder::class => autowire(),
     RetentionPruner::class => autowire(),
     RollupBuilder::class => autowire(),
     SiteStateMachine::class => autowire(),

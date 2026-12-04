@@ -38,6 +38,8 @@ use Uphptime\Check\DownConfirmer;
 use Uphptime\Check\PeerResultAcquirer;
 use Uphptime\Config\Config;
 use Uphptime\History\HistoryRecordRole;
+use Uphptime\Notification\EventKind;
+use Uphptime\Notification\EventRecorder;
 use Uphptime\Peer\Peer;
 use Uphptime\Peer\PeerKey;
 use Uphptime\Peer\PeerReputation;
@@ -56,6 +58,7 @@ use Uphptime\Site\SiteState;
 use Uphptime\Site\SiteStateMachine;
 use Uphptime\Tests\Api\ChallengeToken\InMemoryChallengeTokenStore;
 use Uphptime\Tests\Api\Client\FakePeerCheckClient;
+use Uphptime\Tests\Storage\InMemoryEventRepository;
 use Uphptime\Tests\Storage\InMemoryHistoryRepository;
 use Uphptime\Tests\Storage\InMemoryMaintenanceScheduleRepository;
 use Uphptime\Tests\Storage\InMemoryPeerRepository;
@@ -67,6 +70,63 @@ use Uphptime\Tests\Support\FakeRandom;
 
 final class CheckRunnerTest extends TestCase
 {
+    public function testAConfirmedDownIsReportedOnceAndItsRecoveryClosesIt(): void
+    {
+        $clock = new FakeClock('2026-01-01T00:00:00+00:00');
+        $sites = new InMemorySiteRepository();
+        $sites->save($this->site('a', $clock->now(), SiteState::Up));
+        $events  = new InMemoryEventRepository();
+        $checker = new FakeChecker([CheckResult::fail('bad_status', 503, 5), CheckResult::fail('bad_status', 503, 5), CheckResult::fail('bad_status', 503, 5), CheckResult::pass()]);
+        $runner  = $this->buildRunner($sites, new InMemoryHistoryRepository(), $clock, $checker, $this->config(), events: $events);
+
+        $runner->run();
+        self::assertSame(0, $events->latestId(), 'a first failure is only suspect');
+
+        $clock->advance('+301 seconds');
+        $runner->run();
+        self::assertSame(1, $events->latestId());
+        self::assertSame(EventKind::Down, $events->after(0, 10)[0]->kind);
+        self::assertSame('bad_status', $events->after(0, 10)[0]->error);
+
+        $clock->advance('+301 seconds');
+        $runner->run();
+        self::assertSame(1, $events->latestId(), 'a site that stays down is not reported again');
+
+        $clock->advance('+301 seconds');
+        $runner->run();
+        $recovered = $events->after(1, 10);
+        self::assertCount(1, $recovered);
+        self::assertSame(EventKind::Recovered, $recovered[0]->kind);
+        self::assertSame(602, $recovered[0]->durationSeconds);
+    }
+
+    public function testADownInsideAMaintenanceWindowIsNotReported(): void
+    {
+        $clock = new FakeClock('2026-01-01T00:00:00+00:00');
+        $sites = new InMemorySiteRepository();
+        $sites->save($this->site('a', $clock->now(), SiteState::Suspect)->withMaintenanceWindows([
+            new MaintenanceWindow('win1', new DateTimeImmutable('2025-12-31T23:00:00+00:00'), new DateTimeImmutable('2026-01-01T01:00:00+00:00'), null),
+        ]));
+        $events = new InMemoryEventRepository();
+
+        $this->buildRunner($sites, new InMemoryHistoryRepository(), $clock, new FakeChecker([CheckResult::fail('bad_status', 503, 5)]), $this->config(), events: $events)->run();
+
+        self::assertSame(SiteState::Down, $sites->find('a')->state->status);
+        self::assertSame(0, $events->latestId());
+    }
+
+    public function testAnInconclusiveResultNeverReportsASiteDown(): void
+    {
+        $clock = new FakeClock('2026-01-01T00:00:00+00:00');
+        $sites = new InMemorySiteRepository();
+        $sites->save($this->site('a', $clock->now(), SiteState::Down));
+        $events = new InMemoryEventRepository();
+
+        $this->buildRunner($sites, new InMemoryHistoryRepository(), $clock, new FakeChecker([CheckResult::error('timeout')]), $this->config(), events: $events)->run();
+
+        self::assertSame(0, $events->latestId());
+    }
+
     public function testASiteBeyondTheGraceWindowIsNotYetDue(): void
     {
         $clock = new FakeClock('2026-01-01T00:04:00+00:00');
@@ -845,6 +905,7 @@ final class CheckRunnerTest extends TestCase
         ?InMemoryPeerReputationRepository $reputations = null,
         ?FakeRandom $random = null,
         ?InMemoryChallengeTokenStore $challengeTokenStore = null,
+        ?InMemoryEventRepository $events = null,
     ): CheckRunner {
         $rollups             = new InMemoryRollupRepository();
         $challengeTokenStore ??= new InMemoryChallengeTokenStore();
@@ -869,6 +930,7 @@ final class CheckRunnerTest extends TestCase
             $acquirer,
             $confirmer,
             $canary,
+            $events instanceof InMemoryEventRepository ? new EventRecorder($events) : null,
         );
     }
 

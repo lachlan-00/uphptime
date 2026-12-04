@@ -30,12 +30,15 @@ use PHPUnit\Framework\TestCase;
 use Uphptime\Check\CheckOutcome;
 use Uphptime\History\DailyRollup;
 use Uphptime\History\HistoryRecord;
+use Uphptime\Notification\EventKind;
+use Uphptime\Notification\NotificationEvent;
 use Uphptime\Reporting\RetentionPruner;
 use Uphptime\Reporting\UptimeReportCalculator;
 use Uphptime\Site\CheckType;
 use Uphptime\Site\Site;
 use Uphptime\Site\SiteRuntimeState;
 use Uphptime\Site\SiteState;
+use Uphptime\Tests\Storage\InMemoryEventRepository;
 use Uphptime\Tests\Storage\InMemoryHistoryRepository;
 use Uphptime\Tests\Storage\InMemoryRollupRepository;
 use Uphptime\Tests\Storage\InMemorySiteRepository;
@@ -43,6 +46,18 @@ use Uphptime\Tests\Support\FakeClock;
 
 final class RetentionPrunerTest extends TestCase
 {
+    public function testExpiredFeedEventsArePrunedAlongsideHistory(): void
+    {
+        $events = new InMemoryEventRepository();
+        $events->append($this->event('2025-01-01T00:00:00+00:00'));
+        $events->append($this->event('2026-01-01T00:00:00+00:00'));
+
+        $clock = new FakeClock('2026-01-02T00:00:00+00:00');
+        (new RetentionPruner(new InMemorySiteRepository(), new InMemoryHistoryRepository(), new InMemoryRollupRepository(), $clock, $events))->prune(90);
+
+        self::assertSame([2], array_map(static fn(NotificationEvent $event): int => $event->id, $events->after(0, 10)));
+    }
+
     public function testOnlyDeletesOldDaysThatAlreadyHaveARollup(): void
     {
         $sites = new InMemorySiteRepository();
@@ -90,6 +105,11 @@ final class RetentionPrunerTest extends TestCase
         $after = $calculator->overall('site-1');
 
         self::assertEquals($before->toArray(), $after->toArray());
+    }
+
+    private function event(string $at): NotificationEvent
+    {
+        return new NotificationEvent(0, EventKind::Down, 'site-1', 'Site 1', [], new DateTimeImmutable($at), null, null, null, 'self');
     }
 
     private function record(string $date): HistoryRecord

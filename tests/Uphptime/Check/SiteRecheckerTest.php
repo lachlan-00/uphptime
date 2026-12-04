@@ -32,11 +32,15 @@ use Uphptime\Check\CheckResult;
 use Uphptime\Check\SiteRechecker;
 use Uphptime\Config\Config;
 use Uphptime\History\HistoryRecordRole;
+use Uphptime\Notification\EventKind;
+use Uphptime\Notification\EventRecorder;
+use Uphptime\Notification\NotificationEvent;
 use Uphptime\Site\CheckType;
 use Uphptime\Site\Site;
 use Uphptime\Site\SiteRuntimeState;
 use Uphptime\Site\SiteState;
 use Uphptime\Site\SiteStateMachine;
+use Uphptime\Tests\Storage\InMemoryEventRepository;
 use Uphptime\Tests\Storage\InMemoryHistoryRepository;
 use Uphptime\Tests\Storage\InMemoryMaintenanceScheduleRepository;
 use Uphptime\Tests\Storage\InMemorySiteRepository;
@@ -44,6 +48,31 @@ use Uphptime\Tests\Support\FakeClock;
 
 final class SiteRecheckerTest extends TestCase
 {
+    public function testAFailingRecheckReportsNothing(): void
+    {
+        $events      = new InMemoryEventRepository();
+        [$rechecker] = $this->build([CheckResult::fail('down')], [$this->site('a', SiteState::Down, CheckOutcome::Fail)], $events);
+
+        $rechecker->run(20);
+
+        self::assertSame(0, $events->latestId());
+    }
+
+    public function testARecheckThatRestoresAReportedDownReportsTheRecovery(): void
+    {
+        $events = new InMemoryEventRepository();
+        $down   = $this->site('a', SiteState::Down, CheckOutcome::Fail);
+        $events->append(new NotificationEvent(0, EventKind::Down, 'a', 'a', [], new DateTimeImmutable('2026-01-02T00:00:00+00:00'), null, null, 'bad_status', 'self'));
+        [$rechecker] = $this->build([CheckResult::pass()], [$down], $events);
+
+        $rechecker->run(20);
+
+        $recovered = $events->after(1, 10);
+        self::assertCount(1, $recovered);
+        self::assertSame(EventKind::Recovered, $recovered[0]->kind);
+        self::assertSame(120, $recovered[0]->durationSeconds);
+    }
+
     public function testErroredSiteThatPassesIsRestored(): void
     {
         [$rechecker, $sites] = $this->build([CheckResult::pass()], [$this->site('a', SiteState::Up, CheckOutcome::Error)]);
@@ -109,7 +138,7 @@ final class SiteRecheckerTest extends TestCase
      * @param Site[]        $sites
      * @return array{SiteRechecker, InMemorySiteRepository, InMemoryHistoryRepository}
      */
-    private function build(array $results, array $sites): array
+    private function build(array $results, array $sites, ?InMemoryEventRepository $events = null): array
     {
         $repository = new InMemorySiteRepository();
         foreach ($sites as $site) {
@@ -131,6 +160,7 @@ final class SiteRecheckerTest extends TestCase
                 new FakeChecker(),
                 new FakeChecker(),
                 new FakeChecker(),
+                $events instanceof InMemoryEventRepository ? new EventRecorder($events) : null,
             ),
             $repository,
             $history,

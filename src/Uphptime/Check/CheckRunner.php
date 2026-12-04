@@ -30,6 +30,7 @@ use Uphptime\Api\ChallengeToken\ChallengeTokenStoreInterface;
 use Uphptime\Config\Config;
 use Uphptime\History\HistoryRecord;
 use Uphptime\History\HistoryRecordRole;
+use Uphptime\Notification\EventRecorder;
 use Uphptime\Peer\Peer;
 use Uphptime\Peer\PeerSelectorInterface;
 use Uphptime\Reporting\RetentionPruner;
@@ -73,6 +74,7 @@ final class CheckRunner
         private readonly ?PeerResultAcquirer $peerResultAcquirer = null,
         private readonly ?DownConfirmer $downConfirmer = null,
         private readonly ?CanarySampler $canarySampler = null,
+        private readonly ?EventRecorder $eventRecorder = null,
     ) {
         $this->checkers = [
             CheckType::Http->value => $httpChecker,
@@ -236,6 +238,8 @@ final class CheckRunner
     /** @param array<string, mixed>|null $evidence */
     private function persistTransition(Site $site, SiteRuntimeState $newState, CheckResult $result, DateTimeImmutable $checkedAt, string $source, ?array $evidence, string $attestation, HistoryRecordRole $role, bool $flagged, ?Peer $peer = null): void
     {
+        $excludedByMaintenance = $site->isUnderMaintenanceAt($checkedAt, $this->maintenanceScheduleRepository->all());
+
         $this->historyRepository->append($site->id, new HistoryRecord(
             ts: $checkedAt,
             siteId: $site->id,
@@ -248,7 +252,7 @@ final class CheckRunner
             error: $result->error,
             stateBefore: $site->state->status,
             stateAfter: $newState->status,
-            excludedByMaintenance: $site->isUnderMaintenanceAt($checkedAt, $this->maintenanceScheduleRepository->all()),
+            excludedByMaintenance: $excludedByMaintenance,
             evidence: $evidence,
             attestation: $attestation,
             role: $role,
@@ -256,6 +260,11 @@ final class CheckRunner
             peerId: $peer?->id,
             peerLabel: $peer?->label,
         ));
+
+        // An inconclusive result never reports a site down or recovered.
+        if ($result->outcome !== CheckOutcome::Error) {
+            $this->eventRecorder?->record($site, $newState->status, $checkedAt, $source, $result->error, $excludedByMaintenance);
+        }
 
         $this->siteRepository->save($site->withState($newState));
     }

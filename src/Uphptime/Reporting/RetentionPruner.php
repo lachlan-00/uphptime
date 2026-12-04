@@ -25,6 +25,7 @@ declare(strict_types=1);
 
 namespace Uphptime\Reporting;
 
+use Uphptime\Storage\EventRepositoryInterface;
 use Uphptime\Storage\HistoryRepositoryInterface;
 use Uphptime\Storage\RollupRepositoryInterface;
 use Uphptime\Storage\SiteRepositoryInterface;
@@ -40,11 +41,14 @@ final class RetentionPruner
         private readonly HistoryRepositoryInterface $historyRepository,
         private readonly RollupRepositoryInterface $rollupRepository,
         private readonly ClockInterface $clock,
+        private readonly ?EventRepositoryInterface $eventRepository = null,
     ) {}
 
-    // Returns how many raw history files were deleted.
+    // Returns how many raw history files were deleted; expired feed events are removed too but not counted.
     public function prune(int $retentionDays): int
     {
+        $this->eventRepository?->pruneBefore($this->clock->now()->modify(sprintf('-%d days', $retentionDays)));
+
         $cutoff = $this->clock->now()->modify(sprintf('-%d days', $retentionDays))->format('Y-m-d');
         $pruned = 0;
 

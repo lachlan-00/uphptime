@@ -28,6 +28,7 @@ namespace Uphptime\Check;
 use Uphptime\Config\Config;
 use Uphptime\History\HistoryRecord;
 use Uphptime\History\HistoryRecordRole;
+use Uphptime\Notification\EventRecorder;
 use Uphptime\Scheduling\RunBudget;
 use Uphptime\Site\CheckType;
 use Uphptime\Site\Site;
@@ -58,6 +59,7 @@ final class SiteRechecker
         CheckerInterface $httpKeywordChecker,
         CheckerInterface $tcpChecker,
         CheckerInterface $icmpChecker,
+        private readonly ?EventRecorder $eventRecorder = null,
     ) {
         $this->checkers = [
             CheckType::Http->value => $httpChecker,
@@ -124,6 +126,8 @@ final class SiteRechecker
         $passed   = $result->outcome === CheckOutcome::Pass;
         $newState = $passed ? $this->stateMachine->apply($site->state, CheckOutcome::Pass, $checkedAt) : $site->state;
 
+        $excludedByMaintenance = $site->isUnderMaintenanceAt($checkedAt, $this->maintenanceScheduleRepository->all());
+
         $this->historyRepository->append($site->id, new HistoryRecord(
             ts: $checkedAt,
             siteId: $site->id,
@@ -136,11 +140,12 @@ final class SiteRechecker
             error: $result->error,
             stateBefore: $site->state->status,
             stateAfter: $newState->status,
-            excludedByMaintenance: $site->isUnderMaintenanceAt($checkedAt, $this->maintenanceScheduleRepository->all()),
+            excludedByMaintenance: $excludedByMaintenance,
             role: HistoryRecordRole::Recheck,
         ));
 
         if ($passed) {
+            $this->eventRecorder?->record($site, $newState->status, $checkedAt, 'self', null, $excludedByMaintenance);
             $this->siteRepository->save($site->withState($newState));
         }
 
