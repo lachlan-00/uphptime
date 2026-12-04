@@ -51,7 +51,7 @@ final class ExpectedChecksCalculator
     {
         $interval = $site->intervalSeconds($defaultIntervalSeconds);
         $from     = max(new DateTimeImmutable($startDate . ' 00:00:00', $now->getTimezone()), $site->createdAt);
-        $to       = min(new DateTimeImmutable($endDate . ' 00:00:00', $now->getTimezone())->modify('+1 day'), $now);
+        $to       = min((new DateTimeImmutable($endDate . ' 00:00:00', $now->getTimezone()))->modify('+1 day'), $now);
 
         return $to > $from ? intdiv($to->getTimestamp() - $from->getTimestamp(), $interval) : 0;
     }

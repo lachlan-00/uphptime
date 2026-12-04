@@ -144,6 +144,49 @@ stops future occurrences after a date; `--enabled=0` adds a schedule without act
 had it; `maintenance:schedule:list` takes an optional `--site=SITE_ID` to see only the schedules
 one site is assigned to, or `--schedule-id=SCHEDULE_ID` for just one entry.
 
+Assigning is additive: it never replaces a schedule the site already has, and assigning the same
+schedule twice is a no-op. A site can hold any number of schedules, and a check is excluded when
+any one of them (or any one-off window) is active, so overlapping schedules are harmless - the
+union is excluded, nothing is double-counted and nothing clashes. Only unassign an old schedule
+once it is redundant, for example when a nightly window already covers a Sunday-night one:
+
+```sh
+# Sunday 23:55 is already covered by a nightly 23:55 window, so drop the weekly one from the site:
+php bin/uphptime maintenance:schedule:assign --site=SITE_ID --schedule-id=NIGHTLY_ID
+php bin/uphptime maintenance:schedule:unassign --site=SITE_ID --schedule-id=WEEKLY_ID
+```
+
+More schedule examples (`--start` is the first occurrence; every example then repeats from it):
+
+```sh
+# Nightly backup, every day for 30 minutes
+php bin/uphptime maintenance:schedule:add --name="Nightly backup" --start="2026-01-01 23:55" --timezone=Australia/Brisbane --duration-minutes=30 --repeat-unit=day
+
+# Every 6 hours, 10 minutes each (log rotation, cache purge)
+php bin/uphptime maintenance:schedule:add --name="Log rotation" --start="2026-01-01 00:00" --timezone=UTC --duration-minutes=10 --repeat-unit=hour --repeat-every=6
+
+# Fortnightly patching on Tuesdays, 3 hours
+php bin/uphptime maintenance:schedule:add --name="Fortnightly patching" --start="2026-01-06 22:00" --timezone=Australia/Brisbane --duration-minutes=180 --repeat-unit=week --repeat-every=2 --repeat-day-of-week=tuesday
+
+# Monthly, on the day of the month --start falls on (the 1st here), 4 hours
+php bin/uphptime maintenance:schedule:add --name="Monthly upgrade" --start="2026-01-01 01:00" --timezone=Europe/London --duration-minutes=240 --repeat-unit=month
+
+# Quarterly, 2 hours
+php bin/uphptime maintenance:schedule:add --name="Quarterly DR test" --start="2026-03-01 02:00" --timezone=UTC --duration-minutes=120 --repeat-unit=month --repeat-every=3
+
+# A temporary nightly window; --ends-on is a date at 00:00, so the last night here is the 17th
+php bin/uphptime maintenance:schedule:add --name="Migration nights" --start="2026-12-07 22:00" --timezone=Australia/Brisbane --duration-minutes=240 --repeat-unit=day --ends-on=2026-12-18
+
+# Added but switched off, so it excludes nothing until it is re-created with --enabled=1
+php bin/uphptime maintenance:schedule:add --name="Planned move" --start="2027-02-01 20:00" --timezone=UTC --duration-minutes=60 --repeat-unit=month --enabled=0
+
+# Several sites at once (repeat assign per site)
+for id in site-a site-b site-c; do php bin/uphptime maintenance:schedule:assign --site=$id --schedule-id=NIGHTLY_ID; done
+```
+
+A window may run past midnight (a 23:55 start with `--duration-minutes=120` ends at 01:55 the next day).
+Use `maintenance:schedule:list --site=SITE_ID` to confirm what a site ends up with.
+
 ## Configuration and checks
 
 Edit `config/node.json`; the available settings and defaults are in
