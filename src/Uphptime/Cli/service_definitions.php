@@ -33,6 +33,7 @@ use Uphptime\Cli\CliApplication;
 use Uphptime\Cli\Commands\CheckRecheckCommand;
 use Uphptime\Cli\Commands\CheckRunCommand;
 use Uphptime\Cli\Commands\ConfigCheckCommand;
+use Uphptime\Cli\Commands\EventsListCommand;
 use Uphptime\Cli\Commands\MaintenanceAddCommand;
 use Uphptime\Cli\Commands\MaintenanceListCommand;
 use Uphptime\Cli\Commands\MaintenanceRemoveCommand;
@@ -53,6 +54,12 @@ use Uphptime\Cli\Commands\PeersRemoveCommand;
 use Uphptime\Cli\Commands\PeersReputationResetCommand;
 use Uphptime\Cli\Commands\PeersSetCommand;
 use Uphptime\Cli\Commands\PingerRefreshCacheCommand;
+use Uphptime\Cli\Commands\PullersAddCommand;
+use Uphptime\Cli\Commands\PullersKeysRetireCommand;
+use Uphptime\Cli\Commands\PullersKeysRotateCommand;
+use Uphptime\Cli\Commands\PullersListCommand;
+use Uphptime\Cli\Commands\PullersRemoveCommand;
+use Uphptime\Cli\Commands\PullersSetCommand;
 use Uphptime\Cli\Commands\ReportCommand;
 use Uphptime\Cli\Commands\SitesAddCommand;
 use Uphptime\Cli\Commands\SitesListCommand;
@@ -125,6 +132,13 @@ return [
         'peers:allowlist:remove' => $c->get(PeersAllowlistRemoveCommand::class),
         'peers:allowlist:clear' => $c->get(PeersAllowlistClearCommand::class),
         'peers:reputation:reset' => $c->get(PeersReputationResetCommand::class),
+        'pullers:add' => $c->get(PullersAddCommand::class),
+        'pullers:list' => $c->get(PullersListCommand::class),
+        'pullers:set' => $c->get(PullersSetCommand::class),
+        'pullers:remove' => $c->get(PullersRemoveCommand::class),
+        'pullers:keys:rotate' => $c->get(PullersKeysRotateCommand::class),
+        'pullers:keys:retire' => $c->get(PullersKeysRetireCommand::class),
+        'events:list' => $c->get(EventsListCommand::class),
         'storage:install' => $c->get(StorageInstallCommand::class),
         'storage:upgrade' => $c->get(StorageUpgradeCommand::class),
         'storage:check' => $c->get(StorageCheckCommand::class),
@@ -138,6 +152,7 @@ return [
         $c->get(ConsoleOutputInterface::class),
     )),
     ConsoleOutputInterface::class => factory(static fn(): ConsoleOutputInterface => new StreamConsoleOutput(STDOUT, STDERR)),
+    EventsListCommand::class => autowire(),
     MaintenanceAddCommand::class => autowire(),
     MaintenanceListCommand::class => autowire(),
     MaintenanceRemoveCommand::class => autowire(),
@@ -163,6 +178,12 @@ return [
         new Lockfile($c->get('data.dir') . '/pinger_refresh.lock'),
         $c->get(ConsoleOutputInterface::class),
     )),
+    PullersAddCommand::class => autowire(),
+    PullersKeysRetireCommand::class => autowire(),
+    PullersKeysRotateCommand::class => autowire(),
+    PullersListCommand::class => autowire(),
+    PullersRemoveCommand::class => autowire(),
+    PullersSetCommand::class => autowire(),
     ReportCommand::class => autowire(),
     SitesAddCommand::class => autowire(),
     SitesListCommand::class => autowire(),
