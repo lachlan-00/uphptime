@@ -2,12 +2,12 @@
 
 uPHPtime tells you about outages in two ways that use the same events:
 
-| | Pull (available now) | Push (planned) |
-| --- | --- | --- |
-| How | Your script polls `/events/v1/feed` | The node sends to ntfy, a webhook, a command or email |
-| Speed | As fast as you poll | Immediate |
-| Node itself down | **Detected**: the poll fails | Not detected: a dead node sends nothing |
-| Best for | Runbooks, cron, anything you script | Phones and chat |
+|                  | Pull (available now)                | Push (planned)                                        |
+|------------------|-------------------------------------|-------------------------------------------------------|
+| How              | Your script polls `/events/v1/feed` | The node sends to ntfy, a webhook, a command or email |
+| Speed            | As fast as you poll                 | Immediate                                             |
+| Node itself down | **Detected**: the poll fails        | Not detected: a dead node sends nothing               |
+| Best for         | Runbooks, cron, anything you script | Phones and chat                                       |
 
 Use both: push for speed, and one poller on a different host or network as the safety net for the node being down or no longer checking.
 
@@ -49,14 +49,14 @@ php bin/uphptime pullers:add --id=runbook --label="Azure runbook" --groups=prod 
 
 The command prints a token like `uph_<key id>.<secret>`. **It is shown once**, and only a hash is stored, so copy it into your secret store now. Options:
 
-| Option | Meaning |
-| --- | --- |
-| `--id` | Short name for the puller (required) |
-| `--label` | Human description (required) |
-| `--groups` | Only events for these groups (comma separated; default all) |
-| `--events` | `down`, `recovered` or both (default both) |
-| `--rate-limit` | Requests per minute (default 60) |
-| `--expires` | When the key stops working |
+| Option         | Meaning                                                     |
+|----------------|-------------------------------------------------------------|
+| `--id`         | Short name for the puller (required)                        |
+| `--label`      | Human description (required)                                |
+| `--groups`     | Only events for these groups (comma separated; default all) |
+| `--events`     | `down`, `recovered` or both (default both)                  |
+| `--rate-limit` | Requests per minute (default 60)                            |
+| `--expires`    | When the key stops working                                  |
 
 The feed needs `pinger_enabled`, like the rest of the HTTP API.
 
@@ -79,16 +79,16 @@ Rotate by running `pullers:keys:rotate`, putting the new token in your script, a
 curl -H "Authorization: Bearer $UPHPTIME_PULLER_TOKEN" "https://node.example.com/events/v1/feed?after=0&limit=100"
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `events` | Events after `after`, oldest first, limited to what this puller may read |
-| `next_after` | Send this as `after` on the next request |
-| `has_more` | More events are waiting: poll again straight away |
-| `cursor_reset` | Your `after` was ahead of the node (restored or migrated storage), so the feed restarted from the oldest event |
-| `latest_id` | Newest event id on the node |
-| `node_time` | The node's clock |
-| `status.last_check_at` | When the node last checked any site |
-| `status.check_interval_seconds`, `status.stale_after_seconds` | How often it should check, and when it counts as stalled |
+| Field                                                         | Meaning                                                                                                        |
+|---------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| `events`                                                      | Events after `after`, oldest first, limited to what this puller may read                                       |
+| `next_after`                                                  | Send this as `after` on the next request                                                                       |
+| `has_more`                                                    | More events are waiting: poll again straight away                                                              |
+| `cursor_reset`                                                | Your `after` was ahead of the node (restored or migrated storage), so the feed restarted from the oldest event |
+| `latest_id`                                                   | Newest event id on the node                                                                                    |
+| `node_time`                                                   | The node's clock                                                                                               |
+| `status.last_check_at`                                        | When the node last checked any site                                                                            |
+| `status.check_interval_seconds`, `status.stale_after_seconds` | How often it should check, and when it counts as stalled                                                       |
 
 Save `next_after` only after you have handled the events, so a crash re-delivers them instead of skipping them. Delivery is at least once: remove duplicates by `id`.
 
@@ -103,11 +103,11 @@ Set `UPHPTIME_URL` and `UPHPTIME_PULLER_TOKEN`, run them every minute or so, and
 
 They time out and retry requests, and alert once, then once again on recovery, for each of:
 
-| Situation | Meaning | Exit code |
-| --- | --- | --- |
-| Node unreachable | Two polls in a row failed or timed out | 1 |
-| Key rejected | Revoked, expired or wrong; not retried | 2 |
-| Not checking | The node answers but `last_check_at` is older than `stale_after_seconds` | 3 |
+| Situation        | Meaning                                                                  | Exit code |
+|------------------|--------------------------------------------------------------------------|-----------|
+| Node unreachable | Two polls in a row failed or timed out                                   | 1         |
+| Key rejected     | Revoked, expired or wrong; not retried                                   | 2         |
+| Not checking     | The node answers but `last_check_at` is older than `stale_after_seconds` | 3         |
 
 Healthy runs exit `0`. To watch a second node, run the script again with that node's URL, token and a different state file (`-StateFile` / `STATE_FILE`); event ids are per node.
 
@@ -137,13 +137,13 @@ Not built yet. Each channel will read the same events as the feed, so push and p
 
 ### Channels
 
-| Channel | For | Notes |
-| --- | --- | --- |
-| ntfy | Android push | Self-hostable. `down` is high priority. The Android app subscribes to the topic. Use HTTPS so push can wake the phone |
-| Webhook | Teams, Slack, Power Automate, Logic Apps | Signed JSON POST, below |
-| Local command | Anything on the node's host | Runs a fixed executable with the event as JSON on stdin; no shell, with a timeout |
-| Microsoft Graph email | Exchange Online | OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH needed |
-| SMTP | Relays and your own mail server | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
+| Channel               | For                                      | Notes                                                                                                                       |
+|-----------------------|------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| ntfy                  | Android push                             | Self-hostable. `down` is high priority. The Android app subscribes to the topic. Use HTTPS so push can wake the phone       |
+| Webhook               | Teams, Slack, Power Automate, Logic Apps | Signed JSON POST, below                                                                                                     |
+| Local command         | Anything on the node's host              | Runs a fixed executable with the event as JSON on stdin; no shell, with a timeout                                           |
+| Microsoft Graph email | Exchange Online                          | OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH needed         |
+| SMTP                  | Relays and your own mail server          | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
 
 HTTP channels use the node's outbound HTTP client with timeouts, and refuse private-range targets unless explicitly allowed.
 

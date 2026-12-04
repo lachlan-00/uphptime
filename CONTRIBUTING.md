@@ -52,7 +52,7 @@ namespace maps to `tests/Uphptime/`, which generally mirrors the source tree.
 | `src/Uphptime/Pinger/`                   | Execution of delegated checks, DNS and egress policy, HTTP/TCP/ICMP probes and caching                      |
 | `src/Uphptime/Site/`, `History/`         | Site configuration, runtime state and state transitions; history records and rollups                        |
 | `src/Uphptime/Peer/`                     | Peer configuration, selection and reputation                                                                |
-| `src/Uphptime/Notification/`, `Puller/`  | Confirmed down/recovered events and the pullers (feed clients, their keys and filters) that read them        |
+| `src/Uphptime/Notification/`, `Puller/`  | Confirmed down/recovered events and the pullers (feed clients, their keys and filters) that read them       |
 | `src/Uphptime/Reporting/`, `Scheduling/` | Reports, rollups and retention; run budgets and locks                                                       |
 | `src/Uphptime/Storage/`                  | Repository interfaces, JSON and PDO implementations, and import/export                                      |
 | `src/Uphptime/Config/`, `Support/`       | Configuration loading and shared infrastructure such as clock and filesystem helpers                        |
