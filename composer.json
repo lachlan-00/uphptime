@@ -52,6 +52,7 @@
         "cs:check": "vendor/bin/php-cs-fixer fix --dry-run -vv",
         "stan": "vendor/bin/phpstan analyse",
         "tests": "vendor/bin/phpunit",
+        "md:check": "npx --yes markdownlint-cli2@0.24.2",
         "api:docs": "@php resources/scripts/generate-openapi.php",
         "api:docs:check": "@php resources/scripts/generate-openapi.php --check",
         "qa": [
@@ -72,6 +73,7 @@
     "scripts-descriptions": {
         "syntax": "Performs php syntax checks with the local PHP",
         "syntax:min": "Performs php syntax checks inside PHP 8.1 (the minimum supported version) via Docker; pass a version to override, e.g. composer syntax:min -- 8.2",
+        "md:check": "Lints every Markdown file with markdownlint-cli2 (needs Node.js)",
         "coverage": "Generates the code-coverage report into build/coverage (needs Xdebug or PCOV)",
         "stan:baseline": "Regenerates phpstan-baseline.neon",
         "post-autoload-dump": "Installs the git pre-commit hook",

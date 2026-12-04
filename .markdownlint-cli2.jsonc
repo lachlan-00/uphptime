@@ -1,0 +1,12 @@
+{
+  // Markdown lint rules shared by the uphptime repositories.
+  "config": {
+    "default": true,
+    "MD013": false, // line length: paragraphs are wrapped by hand
+    "MD033": false, // inline html: the site pages use a logo div
+    "MD041": false, // first line heading: docusaurus pages start with frontmatter
+    "MD060": false  // table column style: tables are not aligned by hand
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["node_modules/**", "vendor/**", "build/**", ".docusaurus/**", "docker/data/**"]
+}
