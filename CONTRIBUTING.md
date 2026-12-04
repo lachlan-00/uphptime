@@ -112,6 +112,12 @@ consistency check and PHPUnit. `composer cs:fix` applies formatting; `composer a
 regenerates `docs/openapi.json` after an API specification change. The suite includes HTTP
 integration tests that start local PHP servers.
 
+`composer fix` applies Rector and PHP-CS-Fixer, then runs the tests; run it before `composer qa` to
+clear style failures. `composer syntax` only lints with your local PHP, so newer-only syntax passes
+if you develop on a recent version; `composer syntax:min` lints inside PHP 8.1 via Docker
+(`composer syntax:min -- 8.2` for another version), and CI covers 8.1 to 8.5. `composer install`
+also installs a git pre-commit hook that runs `composer syntax` and `composer cs:check`.
+
 SQL integration tests require the corresponding PDO drivers and the test databases defined
 in [`docs/examples/test-databases/docker-compose.yml`](docs/examples/test-databases/docker-compose.yml):
 

@@ -29,6 +29,8 @@ $dirs = ['src', 'tests', 'bin'];
 $failures = 0;
 $checked = 0;
 
+fwrite(STDOUT, sprintf("Linting with PHP %s\n", PHP_VERSION));
+
 foreach ($dirs as $dir) {
     $path = $root . DIRECTORY_SEPARATOR . $dir;
     if (!is_dir($path)) {
@@ -47,7 +49,7 @@ foreach ($dirs as $dir) {
         $checked++;
         $output = [];
         $exitCode = 0;
-        exec(sprintf('php -l %s 2>&1', escapeshellarg($file->getPathname())), $output, $exitCode);
+        exec(sprintf('%s -l %s 2>&1', escapeshellarg(PHP_BINARY), escapeshellarg($file->getPathname())), $output, $exitCode);
         if ($exitCode !== 0) {
             $failures++;
             fwrite(STDERR, implode("\n", $output) . "\n");

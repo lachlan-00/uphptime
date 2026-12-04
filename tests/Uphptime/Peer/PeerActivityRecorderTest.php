@@ -81,6 +81,7 @@ final class PeerActivityRecorderTest extends TestCase
         $due   = new DateTimeImmutable($now);
         $sites = new InMemorySiteRepository();
         $sites->save(new Site($siteId, $siteId, 'https://b.test/', null, null, CheckType::Http, null, null, null, true, $due->modify('-1 day'), new SiteRuntimeState(SiteState::Unknown, 0, null, null, $due, null)));
+
         $history = new InMemoryHistoryRepository();
 
         return [

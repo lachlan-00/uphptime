@@ -251,10 +251,7 @@ final class SchemaMigrator
                 $this->migrate($version);
                 $this->stamp($pdo, $version);
             } catch (Throwable $throwable) {
-                throw new SchemaVersionException(
-                    sprintf('Upgrade to schema version %d failed and the database remains at version %d: %s', $version, $version - 1, $throwable->getMessage()),
-                    previous: $throwable,
-                );
+                throw new SchemaVersionException(sprintf('Upgrade to schema version %d failed and the database remains at version %d: %s', $version, $version - 1, $throwable->getMessage()), previous: $throwable);
             }
         }
     }

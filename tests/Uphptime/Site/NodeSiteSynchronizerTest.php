@@ -61,11 +61,13 @@ final class NodeSiteSynchronizerTest extends TestCase
         $peers = new InMemoryPeerRepository();
         $peers->save($this->peer('b', 'https://b.test/', true));
         $peers->save($this->peer('c', 'https://c.test/', true));
+
         $sync = $this->synchronizer($sites, $peers, '');
         $sync->sync();
 
         $peers->save($this->peer('b', 'https://b2.test/', true));
         $peers->remove('c');
+
         $sync->sync();
 
         self::assertSame('https://b2.test/', $sites->find('node-b')?->url);
@@ -77,6 +79,7 @@ final class NodeSiteSynchronizerTest extends TestCase
         $sites = new InMemorySiteRepository();
         $sync  = $this->synchronizer($sites, new InMemoryPeerRepository(), 'https://a.test/');
         $sync->sync();
+
         $manual = $sites->find('node-self');
         self::assertNotNull($manual);
 
@@ -92,9 +95,11 @@ final class NodeSiteSynchronizerTest extends TestCase
         $sites = new InMemorySiteRepository();
         $peers = new InMemoryPeerRepository();
         $peers->save($this->peer('b', 'https://b.test/', true));
+
         $sync = $this->synchronizer($sites, $peers, 'https://a.test/');
 
         $sync->sync();
+
         $created = $sites->find('node-b')?->createdAt;
         $sync->sync();
 
