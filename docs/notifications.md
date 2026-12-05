@@ -202,6 +202,33 @@ If you would rather not keep a file outside Docker, set an environment variable 
 
 ### Configuring channels
 
+#### Turning notifications on
+
+Notifications are on as soon as `notify_channels` in `node.json` holds a channel; there is no separate switch. In Docker the file is `docker/data/primary/config/node.json`.
+
+1. Put the channel's secrets in the secrets file first (see Adding a secret above).
+2. Find the `"notify_channels": {}` line already in `node.json` (the file the container creates from `config/node.json.dist` has it) and **replace it**; do not add a second one. A channel is an entry inside curly braces, keyed by its name. This example posts to Teams:
+
+   ```json
+   "notify_channels": {
+       "ops_teams": {
+           "type": "webhook",
+           "format": "teams",
+           "url_secret": "teams_ops_url",
+           "events": ["down", "recovered"]
+       }
+   },
+   ```
+
+   `notify_channels` and each channel are **objects, so curly braces `{ }`**. Square brackets `[ ]` make a list and will not work; only `"events"` and `"groups"` inside a channel are lists. The trailing comma after the closing `}` is needed unless `notify_channels` is the last entry in the file.
+3. Check the file with `php bin/uphptime config:check` (`sh docker/exec.sh config:check` in Docker). It works even when the file is broken: a mistake in the JSON itself (a wrong bracket, a missing or extra comma, a trailing comma) is reported with its line and column, for example `line 4, column 16: expected ',' or ']' but found ':' (a list [ ] cannot hold "name": value pairs; use { } for an object)`, and it exits 1. Any other command fails the same way, with one line and a pointer to `config:check`, instead of a PHP error. For a file with no JSON mistakes, `config:check` lists any keys that are missing (and `--fix` adds them with their defaults).
+4. Check that the node loaded the channel with `php bin/uphptime notify:list` (`sh docker/exec.sh notify:list` in Docker). The channel should be under `channels`. If it is missing, or `channel_errors` names it, fix that entry. A **misspelt key is silently ignored**, for example `notify_chanels`, and `config:check` does not report it (it checks the JSON and lists keys that are missing, not keys it does not know), so `notify:list` is the check to trust.
+5. Run `php bin/uphptime notify:test ops_teams`. It should print `"status": "sent"`.
+
+No restart is needed after editing `node.json`: each command and each scheduled run reads it afresh. A channel seen for the first time starts at the newest event, so you are only notified about downs and recoveries that happen after you add it. Optionally add `"notify_flap_window_seconds": 120` at the top level of the file to hold each down for two minutes and send nothing for a site that recovers inside that time.
+
+#### Channel settings
+
 Channels live under `notify_channels` in `node.json`, keyed by a short name (lowercase letters, digits, `_` and `-`):
 
 ```json
