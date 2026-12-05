@@ -35,7 +35,7 @@ use Uphptime\Secret\SecretStore;
 use Uphptime\Support\ClockInterface;
 
 /**
- * POSTs the event JSON to a URL. With a signing secret the request carries
+ * POSTs the event to a URL, as raw JSON or (format slack / teams) as a chat message. With a signing secret the request carries
  * X-Uphptime-Signature: sha256=HMAC-SHA256(secret, "<X-Uphptime-Timestamp>.<raw body>"), so a receiver can check both
  * who sent it and how old it is. 2xx is delivered; 408, 429 and 5xx (and any transport failure) are retried,
  * honouring Retry-After; any other status, including a redirect, is final.
@@ -58,13 +58,14 @@ final class WebhookChannel implements ChannelInterface
         private readonly SecretStore $secrets,
         private readonly HttpPosterInterface $poster,
         private readonly ClockInterface $clock,
+        private readonly string $format = 'json',
     ) {}
 
     public function send(NotificationEvent $event, int $timeoutSeconds): void
     {
         $timeout   = max(1, $this->timeoutCapSeconds === null ? $timeoutSeconds : min($timeoutSeconds, $this->timeoutCapSeconds));
         $url       = $this->resolveUrl();
-        $body      = json_encode($event->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $body      = json_encode(WebhookPayload::build($this->format, $event), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $timestamp = (string) $this->clock->now()->getTimestamp();
 
         $headers = [

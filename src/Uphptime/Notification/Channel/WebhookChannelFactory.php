@@ -36,11 +36,11 @@ use Uphptime\Support\ClockInterface;
 /**
  * Type "webhook". Settings: exactly one of "url" or "url_secret" (the name of a secret holding the URL, for receivers
  * like Power Automate whose URL is itself a credential); optional "signing_secret" (name of the secret that signs
- * requests), "allow_http" (true to permit plain http) and "timeout_seconds" (can only shorten notify_request_timeout_seconds).
+ * requests), "format" (json, slack or teams), "allow_http" (true to permit plain http) and "timeout_seconds" (can only shorten notify_request_timeout_seconds).
  */
 final class WebhookChannelFactory implements ChannelFactoryInterface
 {
-    private const ALLOWED_SETTINGS = ['url', 'url_secret', 'signing_secret', 'allow_http', 'timeout_seconds'];
+    private const ALLOWED_SETTINGS = ['url', 'url_secret', 'signing_secret', 'allow_http', 'timeout_seconds', 'format'];
 
     private const SECRET_NAME_PATTERN = '/^[a-z][a-z0-9_]{0,63}$/D';
 
@@ -54,13 +54,18 @@ final class WebhookChannelFactory implements ChannelFactoryInterface
     {
         foreach (array_keys($config->settings) as $setting) {
             if (!in_array($setting, self::ALLOWED_SETTINGS, true)) {
-                throw new InvalidArgumentException(sprintf('Channel "%s": unknown setting "%s" (use url or url_secret, signing_secret, allow_http or timeout_seconds).', $config->name, $setting));
+                throw new InvalidArgumentException(sprintf('Channel "%s": unknown setting "%s" (use url or url_secret, signing_secret, allow_http, format or timeout_seconds).', $config->name, $setting));
             }
         }
 
         $allowHttp = $config->settings['allow_http'] ?? false;
         if (!is_bool($allowHttp)) {
             throw new InvalidArgumentException(sprintf('Channel "%s": "allow_http" must be true or false.', $config->name));
+        }
+
+        $format = $config->settings['format'] ?? 'json';
+        if (!is_string($format) || !in_array($format, WebhookPayload::FORMATS, true)) {
+            throw new InvalidArgumentException(sprintf('Channel "%s": "format" must be one of %s.', $config->name, implode(', ', WebhookPayload::FORMATS)));
         }
 
         $hasUrl       = array_key_exists('url', $config->settings);
@@ -91,6 +96,7 @@ final class WebhookChannelFactory implements ChannelFactoryInterface
             $this->secrets,
             $this->poster,
             $this->clock,
+            $format,
         );
     }
 

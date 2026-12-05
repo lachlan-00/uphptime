@@ -242,6 +242,25 @@ final class WebhookChannelTest extends TestCase
         self::assertSame($expected, $this->poster->header(0, 'X-Uphptime-Signature'));
     }
 
+    public function testSlackFormatSendsAMessageBody(): void
+    {
+        $this->channel(format: 'slack')->send($this->event(), 5);
+
+        $request = $this->poster->requests[0];
+        $body    = json_decode($request['body'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['text'], array_keys($body));
+        self::assertStringContainsString('DOWN: Shop', $body['text']);
+    }
+
+    public function testTeamsFormatSendsAnAdaptiveCard(): void
+    {
+        $this->channel(format: 'teams')->send($this->event(), 5);
+
+        $body = json_decode($this->poster->requests[0]['body'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('message', $body['type']);
+        self::assertSame('AdaptiveCard', $body['attachments'][0]['content']['type']);
+    }
+
     public function testTheChannelsOwnTimeoutCanOnlyShortenTheOneItIsGiven(): void
     {
         $this->channel(timeoutCap: 3)->send($this->event(), 10);
@@ -303,11 +322,11 @@ final class WebhookChannelTest extends TestCase
         rmdir($this->directory);
     }
 
-    private function channel(?string $url = 'https://hooks.example.com/uphptime', ?string $urlSecret = null, ?string $signingSecret = null, bool $allowHttp = false, ?int $timeoutCap = null): WebhookChannel
+    private function channel(?string $url = 'https://hooks.example.com/uphptime', ?string $urlSecret = null, ?string $signingSecret = null, bool $allowHttp = false, ?int $timeoutCap = null, string $format = 'json'): WebhookChannel
     {
         $secrets = new SecretStore($this->directory . '/secrets.json', new AtomicWriter(), static fn(string $name): false => false);
 
-        return new WebhookChannel($url, $urlSecret, $signingSecret, $allowHttp, $timeoutCap, $secrets, $this->poster, $this->clock);
+        return new WebhookChannel($url, $urlSecret, $signingSecret, $allowHttp, $timeoutCap, $secrets, $this->poster, $this->clock, $format);
     }
 
     private function event(): NotificationEvent

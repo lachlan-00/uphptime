@@ -57,6 +57,8 @@ final class WebhookChannelFactoryTest extends TestCase
             'zero timeout' => [['url' => 'https://hooks.example.com/x', 'timeout_seconds' => 0]],
             'huge timeout' => [['url' => 'https://hooks.example.com/x', 'timeout_seconds' => 301]],
             'text timeout' => [['url' => 'https://hooks.example.com/x', 'timeout_seconds' => '5']],
+            'unknown format' => [['url' => 'https://hooks.example.com/x', 'format' => 'discord']],
+            'format not a string' => [['url' => 'https://hooks.example.com/x', 'format' => 5]],
             'unknown setting' => [['url' => 'https://hooks.example.com/x', 'secrt' => 'typo']],
         ];
     }

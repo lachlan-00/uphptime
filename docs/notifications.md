@@ -197,7 +197,7 @@ Try it with `php bin/uphptime notify:test oncall`.
 
 ### Webhook
 
-POSTs the event JSON to a URL:
+POSTs the event to a URL, as JSON by default or as a Slack or Teams message:
 
 ```json
 {
@@ -215,7 +215,7 @@ POSTs the event JSON to a URL:
 - Set exactly one of `url` (the URL itself) or `url_secret` (the name of a secret holding it). Use `url_secret` for receivers such as Power Automate and Logic Apps, whose URL carries a token and is itself a credential. The URL must be `https`, and may not contain a user name or password; `allow_http: true` permits plain `http` for a receiver on a trusted network.
 - `signing_secret` names the secret that signs each request. It is optional, but set it unless the receiver is protected by its URL token alone. Secrets come from the secrets file (or `UPHPTIME_SECRET_<NAME>`) and are read each time a request is sent.
 - `timeout_seconds` (1 to 300) can only shorten `notify_request_timeout_seconds`.
-- The body is the event JSON shown above, nothing else. Teams and Slack incoming webhooks expect their own message formats, so reach them through a Power Automate or Logic Apps flow (an HTTP trigger that posts to the chat), or through your own relay.
+- `format` chooses the body: `json` (the default, the event JSON), `slack` or `teams`. See Slack and Teams below.
 - The node applies the same egress rules as a check: the host is resolved once and the connection is pinned to that address, loopback and private ranges are refused unless `egress_allowed_ranges` allows them, redirects are never followed, and TLS is verified. A receiver on a private network therefore needs its range in `egress_allowed_ranges`. Errors and logs never repeat the URL.
 
 Headers sent with every request:
@@ -237,4 +237,21 @@ $valid = hash_equals($expected, $_SERVER['HTTP_X_UPHPTIME_SIGNATURE'] ?? '')
 
 Reply `2xx` to accept. `408`, `429`, any `5xx` and any transport failure (timeout, refused, bad TLS) are retried, and a `Retry-After` is honoured up to an hour; any other status, including a redirect, is final and the delivery goes `dead`. Delivery is at least once, so remove duplicates by `X-Uphptime-Event-Id`.
 
-Try it with `php bin/uphptime notify:test flow`. Receiver recipes (Power Automate and Logic Apps setup) will be added later.
+Try it with `php bin/uphptime notify:test flow`.
+
+#### Slack and Teams
+
+With `format` set to `slack` or `teams` the body is a short chat message instead of the event JSON: the site, its groups, the reason or outage length, and when it was reported. Reasons are flattened to one line, cut to 300 characters and escaped, so a check's error text cannot add mentions or links. The webhook URL is a credential, so keep it in the secrets file with `url_secret`.
+
+```json
+{
+  "notify_channels": {
+    "ops_slack": { "type": "webhook", "format": "slack", "url_secret": "slack_ops_url" },
+    "ops_teams": { "type": "webhook", "format": "teams", "url_secret": "teams_ops_url" }
+  }
+}
+```
+
+- **Slack:** create an app with Incoming Webhooks enabled, add a webhook for the channel, and store its URL as the secret. Slack answers `200` with the text `ok`.
+- **Teams:** use the Workflows app in the channel and choose the template for posting to a channel when a Teams webhook request is received, then store the URL it gives you. The node sends the message with an Adaptive Card attachment, which that trigger accepts. The older Office 365 connector webhooks have been retired by Microsoft and are not supported. Check the template is available in your tenant under your licence before relying on it.
+- The `X-Uphptime-*` headers are still sent, and `signing_secret` still signs, but neither Slack nor Teams verifies them, so the URL secret is what protects the channel.
