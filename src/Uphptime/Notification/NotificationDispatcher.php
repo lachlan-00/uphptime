@@ -48,9 +48,16 @@ final class NotificationDispatcher
 
     private const MAX_ERROR_LENGTH = 500;
 
+    private const MAX_FLAP_SCAN_BATCHES = 5;
+
     private const MAX_RETRY_AFTER_SECONDS = 3600;
 
-    /** @param int[] $retryDelaysSeconds the wait after each failed attempt; once they run out, the next failure is final */
+    private int $suppressed = 0;
+
+    /**
+     * @param int[] $retryDelaysSeconds the wait after each failed attempt; once they run out, the next failure is final
+     * @param int $flapWindowSeconds 0 sends every down at once; above 0 a down waits this long after it occurred, and one that recovers inside the window is never sent, nor is its recovery
+     */
     public function __construct(
         private readonly EventRepositoryInterface $events,
         private readonly DeliveryRepositoryInterface $deliveries,
@@ -58,13 +65,15 @@ final class NotificationDispatcher
         private readonly ClockInterface $clock,
         private readonly int $requestTimeoutSeconds = 10,
         private readonly array $retryDelaysSeconds = [60, 300, 900, 3600],
+        private readonly int $flapWindowSeconds = 0,
     ) {}
 
     // One pass: enqueue what is new, then send what is due until the time budget is spent.
     public function run(int $budgetSeconds): DispatchSummary
     {
-        $deadline = $this->clock->now()->getTimestamp() + max(0, $budgetSeconds);
-        $enqueued = $this->enqueueNewEvents();
+        $deadline         = $this->clock->now()->getTimestamp() + max(0, $budgetSeconds);
+        $this->suppressed = 0;
+        $enqueued         = $this->enqueueNewEvents();
 
         $sent            = $retrying = $dead = $held = 0;
         $budgetExhausted = false;
@@ -83,10 +92,11 @@ final class NotificationDispatcher
                 DeliveryStatus::Failed => ++$retrying,
                 DeliveryStatus::Dead => ++$dead,
                 DeliveryStatus::Pending => ++$held,
+                DeliveryStatus::Suppressed => null, // counted in $this->suppressed, which also covers the recovery suppressed with it
             };
         }
 
-        return new DispatchSummary($enqueued, $sent, $retrying, $dead, $held, $budgetExhausted, $this->channels->errors());
+        return new DispatchSummary($enqueued, $sent, $retrying, $dead, $held, $budgetExhausted, $this->channels->errors(), $this->suppressed);
     }
 
     // Sends a clearly marked test event straight to one channel, without storing or queueing anything.
@@ -96,6 +106,41 @@ final class NotificationDispatcher
         $event = new NotificationEvent(0, EventKind::Recovered, 'uphptime-test', 'uPHPtime test notification', [], $now, null, null, null, 'notify:test');
 
         $this->channels->channel($channel)->send($event, $this->requestTimeoutSeconds);
+    }
+
+    /**
+     * A first attempt at a down waits until the flap window has passed since it occurred. If the site's next event is a
+     * recovery inside that window, neither is sent. Returns null to carry on and send, or the outcome to report instead.
+     * The recovery is only considered once it has been queued for this channel (it is at or behind the channel's
+     * cursor), so a recovery that arrives mid-pass is never left to go out on its own.
+     */
+    private function applyFlapWindow(Delivery $delivery, NotificationEvent $event): ?DeliveryStatus
+    {
+        if ($event->kind !== EventKind::Down || $delivery->status !== DeliveryStatus::Pending) {
+            // A recovery whose down was suppressed was suppressed with it, possibly after this list was loaded.
+            $current = $this->deliveries->find($delivery->eventId, $delivery->channel);
+
+            return $current instanceof Delivery && $current->status === DeliveryStatus::Suppressed ? DeliveryStatus::Suppressed : null;
+        }
+
+        $holdUntil = $event->occurredAt->getTimestamp() + $this->flapWindowSeconds;
+        $recovery  = $this->recoveryWithin($event, $holdUntil, $this->deliveries->cursor($delivery->channel) ?? 0);
+
+        if ($recovery instanceof NotificationEvent) {
+            $reason = sprintf('Suppressed: the site recovered within the %d second flap window.', $this->flapWindowSeconds);
+            $this->deliveries->save($delivery->suppressed($reason));
+            ++$this->suppressed;
+
+            $recoveryDelivery = $this->deliveries->find($recovery->id, $delivery->channel);
+            if ($recoveryDelivery instanceof Delivery && !$recoveryDelivery->status->isFinal()) {
+                $this->deliveries->save($recoveryDelivery->suppressed($reason));
+                ++$this->suppressed;
+            }
+
+            return DeliveryStatus::Suppressed;
+        }
+
+        return $this->clock->now()->getTimestamp() < $holdUntil ? DeliveryStatus::Pending : null;
     }
 
     private function backoff(int $attemptsSoFar, ?int $retryAfterSeconds): ?DateTimeImmutable
@@ -133,6 +178,13 @@ final class NotificationDispatcher
             $this->deliveries->save($delivery->abandoned('The event no longer exists.'));
 
             return DeliveryStatus::Dead;
+        }
+
+        if ($this->flapWindowSeconds > 0) {
+            $flap = $this->applyFlapWindow($delivery, $event);
+            if ($flap instanceof DeliveryStatus) {
+                return $flap;
+            }
         }
 
         $timeout = max(1, min($this->requestTimeoutSeconds, $deadline - $this->clock->now()->getTimestamp()));
@@ -196,5 +248,31 @@ final class NotificationDispatcher
         $this->deliveries->save($failed);
 
         return $failed->status;
+    }
+
+    // The site's next event after the down, if it is a recovery that occurred by $holdUntil and is no newer than $upToId.
+    private function recoveryWithin(NotificationEvent $down, int $holdUntil, int $upToId): ?NotificationEvent
+    {
+        $after = $down->id;
+        for ($batch = 0; $batch < self::MAX_FLAP_SCAN_BATCHES; $batch++) {
+            $events = $this->events->after($after, self::ENQUEUE_BATCH);
+            if ($events === []) {
+                return null;
+            }
+
+            foreach ($events as $candidate) {
+                if ($candidate->id > $upToId || $candidate->occurredAt->getTimestamp() > $holdUntil) {
+                    return null;
+                }
+
+                if ($candidate->siteId === $down->siteId) {
+                    return $candidate->kind === EventKind::Recovered ? $candidate : null;
+                }
+
+                $after = $candidate->id;
+            }
+        }
+
+        return null;
     }
 }

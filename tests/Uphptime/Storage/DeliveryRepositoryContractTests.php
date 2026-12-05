@@ -35,6 +35,24 @@ use Uphptime\Storage\DeliveryRepositoryInterface;
 // Behaviour every DeliveryRepositoryInterface implementation must share; the using class supplies a fresh, empty repository.
 trait DeliveryRepositoryContractTests
 {
+    public function testASuppressedDeliveryIsFinalAndRoundTrips(): void
+    {
+        $repository = $this->repository();
+        $down       = $repository->enqueue($this->delivery(10, 'hook', 'site-a'));
+        self::assertNotNull($down);
+
+        $repository->save($down->suppressed('Suppressed: recovered inside the flap window.'));
+
+        $stored = $repository->find(10, 'hook');
+        self::assertSame(DeliveryStatus::Suppressed, $stored?->status);
+        self::assertSame('Suppressed: recovered inside the flap window.', $stored->lastError);
+        self::assertSame(0, $stored->attempts);
+        self::assertFalse($repository->hasUnfinishedBefore('hook', 'site-a', 11), 'a suppressed delivery no longer blocks');
+        self::assertSame([], $repository->due(new DateTimeImmutable('2030-01-01T00:00:00+00:00'), 10));
+        self::assertCount(1, $repository->recent([DeliveryStatus::Suppressed], 10));
+        self::assertSame([], $repository->recent([DeliveryStatus::Dead, DeliveryStatus::Failed], 10));
+    }
+
     public function testCursorsAreNullUntilSetAndKeptPerChannel(): void
     {
         $repository = $this->repository();

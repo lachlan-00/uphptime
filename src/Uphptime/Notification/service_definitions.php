@@ -78,6 +78,8 @@ return [
         $c->get(ChannelRegistry::class),
         $c->get(ClockInterface::class),
         $c->get(Config::class)->notifyRequestTimeoutSeconds,
+        [60, 300, 900, 3600],
+        max(0, min(3600, $c->get(Config::class)->notifyFlapWindowSeconds)),
     )),
     NotificationRunner::class => factory(static fn(ContainerInterface $c): NotificationRunner => new NotificationRunner(
         $c->get(NotificationDispatcher::class),

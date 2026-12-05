@@ -37,6 +37,7 @@ final class DispatchSummary
         public readonly int $held = 0,
         public readonly bool $budgetExhausted = false,
         public readonly array $channelErrors = [],
+        public readonly int $suppressed = 0,
     ) {}
 
     /** @return array<string, mixed> */
@@ -48,6 +49,7 @@ final class DispatchSummary
             'retrying' => $this->retrying,
             'dead' => $this->dead,
             'held' => $this->held,
+            'suppressed' => $this->suppressed,
             'budget_exhausted' => $this->budgetExhausted,
             'channel_errors' => (object) $this->channelErrors,
         ];

@@ -25,16 +25,18 @@ declare(strict_types=1);
 
 namespace Uphptime\Notification;
 
-// Pending: not tried yet. Failed: tried and waiting for its next attempt. Sent and Dead are final.
+// Pending: not tried yet. Failed: tried and waiting for its next attempt. Sent, Dead and Suppressed are final;
+// Suppressed means deliberately not sent (a down that recovered inside the flap window, and its recovery).
 enum DeliveryStatus: string
 {
-    case Dead    = 'dead';
-    case Failed  = 'failed';
-    case Pending = 'pending';
-    case Sent    = 'sent';
+    case Dead       = 'dead';
+    case Failed     = 'failed';
+    case Pending    = 'pending';
+    case Sent       = 'sent';
+    case Suppressed = 'suppressed';
 
     public function isFinal(): bool
     {
-        return $this === self::Sent || $this === self::Dead;
+        return $this === self::Sent || $this === self::Dead || $this === self::Suppressed;
     }
 }

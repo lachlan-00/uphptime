@@ -88,6 +88,7 @@ final class ConfigLoader
             notifyChannels: $this->arrayValue($data, ConfigKey::NotifyChannels),
             notifyRequestTimeoutSeconds: $this->intValue($data, ConfigKey::NotifyRequestTimeoutSeconds),
             notifyRunBudgetSeconds: $this->intValue($data, ConfigKey::NotifyRunBudgetSeconds),
+            notifyFlapWindowSeconds: $this->intValue($data, ConfigKey::NotifyFlapWindowSeconds),
         );
     }
 

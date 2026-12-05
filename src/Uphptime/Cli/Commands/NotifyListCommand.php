@@ -54,7 +54,7 @@ final class NotifyListCommand implements CommandInterface
         $statuses = $this->statuses($options['status'] ?? 'pending,failed,dead');
 
         if (preg_match('/^[1-9]\d{0,3}$/D', $limit) !== 1 || $statuses === null) {
-            $this->output->writeErrorLine(json_encode(['error' => 'The --limit option must be a whole number of at least 1, and --status a comma-separated list of pending, failed, sent or dead.'], JSON_THROW_ON_ERROR));
+            $this->output->writeErrorLine(json_encode(['error' => 'The --limit option must be a whole number of at least 1, and --status a comma-separated list of pending, failed, sent, dead or suppressed.'], JSON_THROW_ON_ERROR));
 
             return 1;
         }

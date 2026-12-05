@@ -75,6 +75,12 @@ final class Delivery
         return new self($this->id, $this->eventId, $this->channel, $this->siteId, DeliveryStatus::Sent, $this->attempts + 1, $this->nextAttemptAt, null, $this->createdAt, $at);
     }
 
+    // Final without an attempt, because it was deliberately not sent; $reason says why.
+    public function suppressed(string $reason): self
+    {
+        return new self($this->id, $this->eventId, $this->channel, $this->siteId, DeliveryStatus::Suppressed, $this->attempts, $this->nextAttemptAt, $reason, $this->createdAt);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {

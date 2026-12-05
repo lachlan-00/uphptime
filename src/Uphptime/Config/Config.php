@@ -88,6 +88,7 @@ final class Config
         public readonly array $notifyChannels = [],
         public readonly int $notifyRequestTimeoutSeconds = 10,
         public readonly int $notifyRunBudgetSeconds = 20,
+        public readonly int $notifyFlapWindowSeconds = 0,
     ) {}
 
     // Returns the process-wide config instance, loading it from $configPath on first use.

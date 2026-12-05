@@ -44,6 +44,7 @@ enum ConfigKey: string
     case MaxRedirects                                = 'max_redirects';
     case NodeUrl                                     = 'node_url';
     case NotifyChannels                              = 'notify_channels';
+    case NotifyFlapWindowSeconds                     = 'notify_flap_window_seconds';
     case NotifyRequestTimeoutSeconds                 = 'notify_request_timeout_seconds';
     case NotifyRunBudgetSeconds                      = 'notify_run_budget_seconds';
     case PeerReputationConfirmationDisagreementAlpha = 'peer_reputation_confirmation_disagreement_alpha';
@@ -137,6 +138,7 @@ enum ConfigKey: string
             self::NotifyChannels => [],
             self::NotifyRequestTimeoutSeconds => 10,
             self::NotifyRunBudgetSeconds => 20,
+            self::NotifyFlapWindowSeconds => 0,
         };
     }
 
