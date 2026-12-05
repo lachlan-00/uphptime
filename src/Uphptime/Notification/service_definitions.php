@@ -33,9 +33,12 @@ use Psr\Container\ContainerInterface;
 use Uphptime\Config\Config;
 use Uphptime\Notification\Channel\CommandChannelFactory;
 use Uphptime\Notification\Channel\GraphMailChannelFactory;
+use Uphptime\Notification\Channel\SmtpChannelFactory;
 use Uphptime\Notification\Channel\WebhookChannelFactory;
 use Uphptime\Notification\Http\HttpPosterInterface;
 use Uphptime\Notification\Http\SafeHttpPoster;
+use Uphptime\Notification\Smtp\SafeSmtpStreamFactory;
+use Uphptime\Notification\Smtp\SmtpStreamFactoryInterface;
 use Uphptime\Pinger\BlockedRanges;
 use Uphptime\Pinger\DefaultEgressPolicy;
 use Uphptime\Pinger\DnsResolverInterface;
@@ -47,12 +50,19 @@ use Uphptime\Support\ClockInterface;
 
 return [
     // ChannelFactoryInterface instances, one per channel type; each channel type adds its own.
-    'notify.channel_factories' => [get(CommandChannelFactory::class), get(WebhookChannelFactory::class), get(GraphMailChannelFactory::class)],
+    'notify.channel_factories' => [get(CommandChannelFactory::class), get(WebhookChannelFactory::class), get(GraphMailChannelFactory::class), get(SmtpChannelFactory::class)],
     CommandChannelFactory::class => autowire(),
+    // The same rules as a check: private ranges are blocked unless egress_allowed_ranges allows them.
+    'notify.egress_policy' => factory(static fn(ContainerInterface $c): DefaultEgressPolicy => new DefaultEgressPolicy(BlockedRanges::defaults(), $c->get(Config::class)->egressAllowedRanges, [], [])),
+    SmtpStreamFactoryInterface::class => factory(static fn(ContainerInterface $c): SmtpStreamFactoryInterface => new SafeSmtpStreamFactory(
+        $c->get(DnsResolverInterface::class),
+        $c->get('notify.egress_policy'),
+        $c->get(PreferredIpSelector::class),
+    )),
+    SmtpChannelFactory::class => autowire(),
     HttpPosterInterface::class => factory(static fn(ContainerInterface $c): HttpPosterInterface => new SafeHttpPoster(
         $c->get(DnsResolverInterface::class),
-        // The same rules as a check: private ranges are blocked unless egress_allowed_ranges allows them.
-        new DefaultEgressPolicy(BlockedRanges::defaults(), $c->get(Config::class)->egressAllowedRanges, [], []),
+        $c->get('notify.egress_policy'),
         $c->get(PreferredIpSelector::class),
         $c->get(Config::class)->httpUserAgent,
     )),

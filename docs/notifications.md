@@ -164,7 +164,7 @@ Channels live under `notify_channels` in `node.json`, keyed by a short name (low
 | Local command         | Anything on the node's host              | Available now, see below                                                                                                    |
 | Webhook               | Slack, Teams, your own API               | Available now: signed JSON POST, or a Slack or Teams message, below                                                         |
 | Microsoft Graph email | Exchange Online                          | Available now: OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH |
-| SMTP                  | Relays and your own mail server          | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
+| SMTP                  | Relays and your own mail server          | Available now: `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
 
 HTTP channels use the node's outbound HTTP client with timeouts, and refuse private-range targets unless explicitly allowed.
 
@@ -284,3 +284,36 @@ Sends a plain-text email from one mailbox through Microsoft Graph. There is no S
 - Client secrets expire (at most 24 months): put the expiry date in your calendar, and replace the secret in the secrets file before then.
 
 Try it with `php bin/uphptime notify:test ops_mail`.
+
+### SMTP
+
+Sends a plain-text email through an SMTP server, such as a relay on your network, your own mail server, or a provider that still offers SMTP with a password. It is not suitable for Exchange Online, which is retiring basic SMTP AUTH: use `graph_mail` there.
+
+```json
+{
+  "notify_channels": {
+    "ops_smtp": {
+      "type": "smtp",
+      "host": "smtp.example.com",
+      "tls": "starttls",
+      "auth": "plain",
+      "username": "alerts@example.com",
+      "password_secret": "smtp_password",
+      "from": "alerts@example.com",
+      "to": ["ops@example.com"],
+      "events": ["down", "recovered"]
+    }
+  }
+}
+```
+
+- `host`, `from` and `to` (one address or up to 20) are required.
+- `tls`: `starttls` (the default, port 587), `tls` (TLS from the first byte, port 465) or `none` (port 25). `port` overrides the default.
+- `auth`: `none` (the default), `login` or `plain`. With `login` or `plain`, set `username` and `password_secret`, the **name** of a secret in the secrets file (or `UPHPTIME_SECRET_<NAME>`). Authentication is refused with `tls: none` so a password is never sent in clear.
+- `starttls` is never downgraded: if the server does not offer it, the delivery fails before anything is sent. Certificates are always verified against `host`, with TLS 1.2 or newer, and there is no option to turn that off. A server with a self-signed or private-CA certificate will not work.
+- `ehlo_name` (defaults to this machine's host name) and `timeout_seconds` (1 to 300, can only shorten `notify_request_timeout_seconds`) are optional. The timeout covers the whole conversation.
+- The relay is reached under the same egress rules as a check: the host is resolved once and the connection goes to that address, and loopback and private ranges are refused unless `egress_allowed_ranges` allows them. A relay on your own network therefore needs its range there.
+- The message is UTF-8 plain text, base64-encoded, so a site name or check error cannot add a header or end the message early.
+- A `4xx` answer and any connection failure are retried; a `5xx` answer (for example a rejected recipient) is final. A refused sign-in is retried, since an operator can fix the password. Errors give the server's reply code and a short, cleaned excerpt, never the password.
+
+Try it with `php bin/uphptime notify:test ops_smtp`.
