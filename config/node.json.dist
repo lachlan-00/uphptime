@@ -29,6 +29,7 @@
     "challenge_token_ttl_seconds": 300,
     "node_url": "",
     "report_api_key": "",
+    "secrets_file": "",
     "report_cors_allowed_origin": "*",
     "peer_reputation_neutral_score": 100.0,
     "peer_reputation_ewma_alpha": 0.2,

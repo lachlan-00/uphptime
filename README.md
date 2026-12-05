@@ -445,17 +445,25 @@ see `.env.example`. The container does not obtain certificates automatically. Fo
 nginx TLS reverse proxy, see [`docs/examples/nginx-uphptime.conf`](https://github.com/lachlan-00/uphptime/blob/main/docs/examples/nginx-uphptime.conf);
 bind the container port to `127.0.0.1` in Compose so external traffic uses the proxy.
 
-The report endpoint is disabled until `report_api_key` is set in `node.json`. Set
-`report_cors_allowed_origin` to the dashboard's exact browser origin, and protect the key:
+The report endpoint is disabled until a report key is set. Create one with the command
+below; it prints the key once and the node keeps only its hash, in the secrets file (see
+[Secrets file](#secrets-file)). Set `report_cors_allowed_origin` to the dashboard's exact
+browser origin:
+
+```sh
+php bin/uphptime report:key:rotate
+```
 
 ```json
 {
-  "report_api_key": "64-hex-character-secret",
   "report_cors_allowed_origin": "https://status.example.com"
 }
 ```
 
-`report_api_key` is a bearer secret; CORS is not authentication. Serve both node and
+Run the same command to replace the key. The old key keeps working for 24 hours so a client
+can switch over; use `--overlap-hours=N` to change that, or `--overlap-hours=0` to cut it off
+at once. A plaintext `report_api_key` in `node.json` still works until the first rotation, then
+is ignored and should be removed. The key is a bearer secret; CORS is not authentication. Serve both node and
 dashboard over HTTPS and do not put the key in public code. To allow private targets, set
 the network CIDRs and TCP ports the pinger needs, for example:
 
@@ -473,8 +481,7 @@ suffix or CIDR:
 php bin/uphptime peers:allowlist:add --id=PEER_ID --pattern=internal.example.com
 ```
 
-Generate a key value with `openssl rand -hex 32`, then set it in `node.json` before making
-the report request below.
+Use the key from `report:key:rotate` in the report request below.
 
 ```sh
 curl -H "Authorization: Bearer $REPORT_API_KEY" \
@@ -485,12 +492,26 @@ The endpoint supports `day`, `month` and `overall` periods and optional group fi
 The [dashboard](https://github.com/lachlan-00/uphptime-dashboard) uses this API. See
 [`docs/openapi.json`](https://github.com/lachlan-00/uphptime/blob/main/docs/openapi.json) for the peer, challenge and report endpoints.
 
-For scripts, set `REPORT_API_KEY` to the configured key and send it as a bearer token:
+For scripts, set `REPORT_API_KEY` to the key `report:key:rotate` printed and send it as a bearer token:
 
 ```sh
 curl -H "Authorization: Bearer ${REPORT_API_KEY}" \
   "https://node.example.com/report/v1/overview?period=month&group=prod"
 ```
+
+## Secrets file
+
+Secrets live in a JSON file of `"name": "value"` strings, never in `node.json`, storage
+exports or logs. The path is `UPHPTIME_SECRETS_PATH` if set, otherwise `secrets_file` in
+`node.json` (relative to the config file's directory), otherwise `secrets.json` beside the
+config file. A missing file is fine. Commands that write it, such as `report:key:rotate`,
+create it readable only by its owner (`0600`) and keep a mode you set later, for example
+`0640` so the web server's group can read it. The node refuses a file that other users can
+read or that the group can write, and tells you the `chmod` to run.
+
+A secret that is not in the file is read from the environment variable
+`UPHPTIME_SECRET_<NAME>` (the name in capitals), so the file always wins. This suits Docker
+or systemd secrets, or a deploy step that writes the file from a vault.
 
 ## Event feed for scripts
 

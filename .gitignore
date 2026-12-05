@@ -8,3 +8,5 @@ build/
 docker/with-dashboard/docker/
 vendor/
 data/run.lock
+config/secrets.json
+config/secrets.json.lock

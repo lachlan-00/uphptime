@@ -31,9 +31,10 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Uphptime\Config\Config;
+use Uphptime\Secret\ReportApiKeys;
 
 /**
- * Guards the report API with a single shared bearer key, not HMAC peer trust. An empty configured key
+ * Guards the report API with a single shared bearer key, not HMAC peer trust. No configured key
  * disables the route (404) rather than leaving it open; a wrong key is a uniform 401.
  */
 final class ReportApiKeyMiddleware implements MiddlewareInterface
@@ -41,6 +42,7 @@ final class ReportApiKeyMiddleware implements MiddlewareInterface
     public function __construct(
         private readonly Config $config,
         private readonly ResponseFactoryInterface $responseFactory,
+        private readonly ReportApiKeys $reportApiKeys,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -49,12 +51,12 @@ final class ReportApiKeyMiddleware implements MiddlewareInterface
             return $this->withCors($this->responseFactory->createResponse(204));
         }
 
-        if ($this->config->reportApiKey === '') {
+        if (!$this->reportApiKeys->isConfigured()) {
             return $this->withCors($this->jsonResponse(404, ['error' => 'not_found']));
         }
 
         $provided = $this->bearerToken($request->getHeaderLine('Authorization'));
-        if ($provided === null || !hash_equals($this->config->reportApiKey, $provided)) {
+        if ($provided === null || !$this->reportApiKeys->verify($provided)) {
             return $this->withCors($this->jsonResponse(401, ['error' => 'unauthorized']));
         }
 

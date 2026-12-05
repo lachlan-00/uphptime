@@ -302,7 +302,7 @@ final class OpenApiSpecBuilder
                 'summary' => "Every site's uptime % for one period, plus the merged overall figure.",
                 'description' => "For an owner's own dashboard, not a peer - bearer-keyed, not HMAC. Reuses "
                     . 'the exact same reporting math as "bin/uphptime report" and the daily rollups; an '
-                    . 'empty "report_api_key" disables the route entirely (404) rather than leaving it '
+                    . 'no configured report key disables the route entirely (404) rather than leaving it '
                     . 'reachable with no real gate.',
                 'security' => [['ReportBearerAuth' => []]],
                 'parameters' => [
@@ -358,7 +358,7 @@ final class OpenApiSpecBuilder
                         'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/ErrorResponse']]],
                     ],
                     '404' => [
-                        'description' => 'The report API is not configured on this node (empty report_api_key).',
+                        'description' => 'The report API is not configured on this node (no report key set).',
                         'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/ErrorResponse']]],
                     ],
                     '422' => [
@@ -578,7 +578,8 @@ final class OpenApiSpecBuilder
             'ReportBearerAuth' => [
                 'type' => 'http',
                 'scheme' => 'bearer',
-                'description' => 'A single shared secret from this node\'s "report_api_key" config - an '
+                'description' => 'A single shared secret set with "report:key:rotate" (stored on the node only as a hash; a '
+                    . 'plaintext "report_api_key" in config still works until the first rotation) - an '
                     . 'owner/dashboard credential, not a pairwise peer key. Compared with hash_equals().',
             ],
         ];

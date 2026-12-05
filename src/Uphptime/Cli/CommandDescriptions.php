@@ -50,6 +50,7 @@ final class CommandDescriptions
             'check:run' => 'Run one scheduled check pass (normally invoked by cron)',
             'check:recheck' => 'Recheck sites whose last check did not pass and restore any that recovered (run every minute by cron)',
             'report' => 'Print a day/month/overall uptime report for one site (--id=/--name=/positional) or a whole --group=',
+            'report:key:rotate' => 'Set a new report API key and print it once (only its hash is kept); the old key works for --overlap-hours= (default 24)',
             'pinger:refresh-cache' => "Proactively refresh this node's delegated-check result cache",
             'peers:add' => 'Add a peer and its first key (admin-to-admin key exchange)',
             'peers:list' => 'List peers, their keys (never secrets) and current reputation',

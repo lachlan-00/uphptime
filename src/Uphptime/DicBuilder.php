@@ -44,6 +44,7 @@ final class DicBuilder
         $builder = new ContainerBuilder();
         $builder->addDefinitions(
             __DIR__ . '/Config/service_definitions.php',
+            __DIR__ . '/Secret/service_definitions.php',
             __DIR__ . '/Storage/service_definitions.php',
             __DIR__ . '/Check/service_definitions.php',
             __DIR__ . '/Peer/service_definitions.php',

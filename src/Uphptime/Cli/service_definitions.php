@@ -61,6 +61,7 @@ use Uphptime\Cli\Commands\PullersListCommand;
 use Uphptime\Cli\Commands\PullersRemoveCommand;
 use Uphptime\Cli\Commands\PullersSetCommand;
 use Uphptime\Cli\Commands\ReportCommand;
+use Uphptime\Cli\Commands\ReportKeyRotateCommand;
 use Uphptime\Cli\Commands\SitesAddCommand;
 use Uphptime\Cli\Commands\SitesListCommand;
 use Uphptime\Cli\Commands\SitesRemoveCommand;
@@ -120,6 +121,7 @@ return [
         'check:run' => $c->get(CheckRunCommand::class),
         'check:recheck' => $c->get(CheckRecheckCommand::class),
         'report' => $c->get(ReportCommand::class),
+        'report:key:rotate' => $c->get(ReportKeyRotateCommand::class),
         'pinger:refresh-cache' => $c->get(PingerRefreshCacheCommand::class),
         'peers:add' => $c->get(PeersAddCommand::class),
         'peers:list' => $c->get(PeersListCommand::class),
@@ -185,6 +187,7 @@ return [
     PullersRemoveCommand::class => autowire(),
     PullersSetCommand::class => autowire(),
     ReportCommand::class => autowire(),
+    ReportKeyRotateCommand::class => autowire(),
     SitesAddCommand::class => autowire(),
     SitesListCommand::class => autowire(),
     SitesRemoveCommand::class => autowire(),

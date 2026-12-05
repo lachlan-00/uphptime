@@ -67,6 +67,7 @@ enum ConfigKey: string
     case ResponseSizeCapBytes                        = 'response_size_cap_bytes';
     case RetentionDays                               = 'retention_days';
     case RunBudgetSeconds                            = 'run_budget_seconds';
+    case SecretsFile                                 = 'secrets_file';
     case SqlDatabase                                 = 'sql_database';
     case SqlHost                                     = 'sql_host';
     case SqlPassword                                 = 'sql_password';
@@ -127,7 +128,7 @@ enum ConfigKey: string
             self::SqlPort => 0,
             self::SqlDatabase => 'uphptime',
             self::SqlUsername, self::SqlPassword => '',
-            self::ReportApiKey => '',
+            self::ReportApiKey, self::SecretsFile => '',
             self::ReportCorsAllowedOrigin => '*',
             self::NodeUrl => '',
         };
