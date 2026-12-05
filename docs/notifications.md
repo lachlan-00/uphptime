@@ -254,8 +254,39 @@ With `format` set to `slack` or `teams` the body is a short chat message instead
 ```
 
 - **Slack:** create an app with Incoming Webhooks enabled, add a webhook for the channel, and store its URL as the secret. Slack answers `200` with the text `ok`.
-- **Teams:** use the Workflows app in the channel and choose the template for posting to a channel when a Teams webhook request is received, then store the URL it gives you. The node sends the message with an Adaptive Card attachment, which that trigger accepts. The older Office 365 connector webhooks have been retired by Microsoft and are not supported. Check the template is available in your tenant under your licence before relying on it.
+- **Teams:** see Teams setup below. The older Office 365 connector webhooks have been retired by Microsoft and are not supported; this uses a Workflows webhook.
 - The `X-Uphptime-*` headers are still sent, and `signing_secret` still signs, but neither Slack nor Teams verifies them, so the URL secret is what protects the channel.
+
+##### Teams setup
+
+The URL a Teams channel needs comes from a **Workflows** flow that you create in Teams. The node does not create it for you. The menu names below are from Microsoft's current Teams and Power Automate and may be worded a little differently in your tenant.
+
+1. In Teams, open the channel that should receive the alerts, click the `…` menu beside its name and choose **Workflows**. (The Workflows app in the left sidebar works too.)
+2. Choose the template **Post to a channel when a webhook request is received**.
+3. Name the flow, confirm the Teams connection, and pick the team and channel to post to.
+4. On the last screen Teams shows the flow's **webhook URL**. Copy it now. This is the URL the node needs.
+5. Put it in the secrets file under a name of your choosing, for example `teams_ops_url` in `config/secrets.json` (keep that file private, mode `0600`):
+
+   ```json
+   { "teams_ops_url": "https://...powerplatform.com/.../invoke?...&sig=..." }
+   ```
+
+6. Add a channel that points at that secret name (the secret holds the URL, so the config never does):
+
+   ```json
+   "ops_teams": { "type": "webhook", "format": "teams", "url_secret": "teams_ops_url" }
+   ```
+
+7. Run `php bin/uphptime notify:test ops_teams`. It should print `"status": "sent"` and a message headed "uPHPtime test notification" should appear in the channel.
+
+If you missed the URL at step 4, open the flow in Power Automate (make.powerautomate.com, signed in as the account that created it), choose **My flows**, open the flow, and copy the **HTTP POST URL** from its first step, **When a Teams webhook request is received**.
+
+Things to know:
+
+- The URL is a credential: anyone who has it can post to that channel. Keep it in the secrets file (or `UPHPTIME_SECRET_TEAMS_OPS_URL`), never in `node.json`, chat or tickets, and replace it if it leaks (regenerate it in the flow, then update the secret).
+- The flow belongs to the account that created it. If that account is removed or loses its licence, the flow can stop working, so consider creating it under a shared or service account.
+- Some organisations restrict the Workflows app or webhook flows. If you cannot find the app or the template, ask your Teams or Power Platform administrator.
+- `sent` means the flow accepted the request. If messages stop appearing, check the flow's run history in Power Automate: a flow that was turned off or deleted makes `notify:list` show deliveries going `dead` with the HTTP status.
 
 ### Microsoft Graph email
 
