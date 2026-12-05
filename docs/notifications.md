@@ -123,7 +123,7 @@ Run the poller somewhere other than the node, otherwise an outage takes the aler
 
 ## Push channels
 
-Each channel reads the same events as the feed, so push and pull never disagree. The delivery machinery below is built; the channel types themselves (local command, webhook, Microsoft Graph email, then SMTP) arrive one at a time, so until the first one is added `notify_channels` has nothing to send to.
+Each channel reads the same events as the feed, so push and pull never disagree. The delivery machinery below is built, and channel types arrive one at a time: the local command channel is available now, with webhook, Microsoft Graph email and SMTP to follow.
 
 ### Delivery
 
@@ -161,12 +161,39 @@ Channels live under `notify_channels` in `node.json`, keyed by a short name (low
 
 | Channel               | For                                      | Notes                                                                                                                       |
 |-----------------------|------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| Local command         | Anything on the node's host              | Runs a fixed executable with the event as JSON on stdin; no shell, with a timeout                                           |
+| Local command         | Anything on the node's host              | Available now, see below                                                                                                    |
 | Webhook               | Teams, Slack, Power Automate, Logic Apps | Signed JSON POST, below                                                                                                     |
 | Microsoft Graph email | Exchange Online                          | OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH needed         |
 | SMTP                  | Relays and your own mail server          | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
 
 HTTP channels use the node's outbound HTTP client with timeouts, and refuse private-range targets unless explicitly allowed.
+
+### Local command
+
+Runs a fixed executable on the node's host each time an event is delivered:
+
+```json
+{
+  "notify_channels": {
+    "oncall": {
+      "type": "command",
+      "command": ["/usr/local/bin/uphptime-alert", "--priority", "high"],
+      "timeout_seconds": 5,
+      "secret_env": { "ALERT_TOKEN": "alert_token" },
+      "groups": ["prod"]
+    }
+  }
+}
+```
+
+- `command` is a list: the executable's **absolute path**, then its arguments. There is no shell, so nothing is expanded or split, and no event data is ever put in the arguments. The command runs in the executable's directory.
+- The event arrives as JSON on **stdin** (the same object the feed serves) and as environment variables: `UPHPTIME_CHANNEL`, `UPHPTIME_EVENT_ID`, `UPHPTIME_KIND`, `UPHPTIME_SITE_ID`, `UPHPTIME_SITE_NAME`, `UPHPTIME_GROUPS` (comma separated), `UPHPTIME_OCCURRED_AT`, `UPHPTIME_DOWN_SINCE`, `UPHPTIME_DURATION_SECONDS`, `UPHPTIME_ERROR` and `UPHPTIME_SOURCE`. A variable with nothing to say (no groups, no error, and so on) is left unset. Site names and errors are data from outside: quote them in your script.
+- The command gets a clean environment: only `PATH` (and `SystemRoot`, `TEMP`, `TMP`, `LANG`, `TZ` where set) are passed on from the node, never its other variables. `secret_env` maps an environment variable name to a secret in the secrets file (or `UPHPTIME_SECRET_<NAME>`), read each time the command runs, so rotating a secret needs no restart. Names beginning `UPHPTIME_` are reserved.
+- Exit `0` means delivered. Any other exit is retried like any failed delivery, and the last part of the command's stderr (200 characters) is stored on the delivery and shown by `notify:list`, so do not print secrets to stderr. Stdout is discarded.
+- A command still running after `timeout_seconds` is killed (`SIGKILL`), and counts as failed. `timeout_seconds` (1 to 300) can only shorten `notify_request_timeout_seconds` (default 10); raise that setting if a command legitimately needs longer. A command that starts background processes should not leave them holding its output, since only the command itself is killed.
+- Unknown settings are rejected, so a typo is reported by `notify:list` and `notify:test` instead of being ignored. The channel needs PHP's `proc_open`, which some hosts disable.
+
+Try it with `php bin/uphptime notify:test oncall`.
 
 ### Webhook contract
 

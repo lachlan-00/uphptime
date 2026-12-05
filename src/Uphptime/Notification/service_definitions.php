@@ -25,10 +25,13 @@ declare(strict_types=1);
 
 namespace Uphptime\Notification;
 
+use function DI\autowire;
 use function DI\factory;
+use function DI\get;
 
 use Psr\Container\ContainerInterface;
 use Uphptime\Config\Config;
+use Uphptime\Notification\Channel\CommandChannelFactory;
 use Uphptime\Scheduling\Lockfile;
 use Uphptime\Storage\DeliveryRepositoryInterface;
 use Uphptime\Storage\EventRepositoryInterface;
@@ -36,7 +39,8 @@ use Uphptime\Support\ClockInterface;
 
 return [
     // ChannelFactoryInterface instances, one per channel type; each channel type adds its own.
-    'notify.channel_factories' => [],
+    'notify.channel_factories' => [get(CommandChannelFactory::class)],
+    CommandChannelFactory::class => autowire(),
     ChannelRegistry::class => factory(static fn(ContainerInterface $c): ChannelRegistry => new ChannelRegistry(
         $c->get(Config::class)->notifyChannels,
         $c->get('notify.channel_factories'),
