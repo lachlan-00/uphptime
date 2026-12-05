@@ -30,6 +30,8 @@ use PHPUnit\Framework\TestCase;
 use Uphptime\Check\CheckOutcome;
 use Uphptime\History\DailyRollup;
 use Uphptime\History\HistoryRecord;
+use Uphptime\Notification\Delivery;
+use Uphptime\Notification\DeliveryStatus;
 use Uphptime\Notification\EventKind;
 use Uphptime\Notification\NotificationEvent;
 use Uphptime\Reporting\RetentionPruner;
@@ -38,6 +40,7 @@ use Uphptime\Site\CheckType;
 use Uphptime\Site\Site;
 use Uphptime\Site\SiteRuntimeState;
 use Uphptime\Site\SiteState;
+use Uphptime\Tests\Storage\InMemoryDeliveryRepository;
 use Uphptime\Tests\Storage\InMemoryEventRepository;
 use Uphptime\Tests\Storage\InMemoryHistoryRepository;
 use Uphptime\Tests\Storage\InMemoryRollupRepository;
@@ -46,6 +49,23 @@ use Uphptime\Tests\Support\FakeClock;
 
 final class RetentionPrunerTest extends TestCase
 {
+    public function testExpiredDeliveriesArePrunedWithTheirCursors(): void
+    {
+        $deliveries = new InMemoryDeliveryRepository();
+        $old        = new DateTimeImmutable('2025-01-01T00:00:00+00:00');
+        $fresh      = new DateTimeImmutable('2026-01-01T00:00:00+00:00');
+        $deliveries->setCursor('hook', 2);
+        $deliveries->enqueue(new Delivery(0, 1, 'hook', 'site-a', DeliveryStatus::Dead, 5, $old, 'http_503', $old));
+        $deliveries->enqueue(new Delivery(0, 2, 'hook', 'site-a', DeliveryStatus::Pending, 0, $fresh, null, $fresh));
+
+        $clock = new FakeClock('2026-01-02T00:00:00+00:00');
+        (new RetentionPruner(new InMemorySiteRepository(), new InMemoryHistoryRepository(), new InMemoryRollupRepository(), $clock, null, $deliveries))->prune(90);
+
+        self::assertNull($deliveries->find(1, 'hook'));
+        self::assertNotNull($deliveries->find(2, 'hook'));
+        self::assertSame(2, $deliveries->cursor('hook'));
+    }
+
     public function testExpiredFeedEventsArePrunedAlongsideHistory(): void
     {
         $events = new InMemoryEventRepository();

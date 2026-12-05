@@ -191,5 +191,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_puller_keys_key_id ON puller_keys (key_id);
 
 CREATE INDEX IF NOT EXISTS idx_puller_keys_puller_id ON puller_keys (puller_id);
 
+CREATE TABLE IF NOT EXISTS deliveries (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event_id BIGINT NOT NULL,
+    channel VARCHAR(64) NOT NULL,
+    site_id VARCHAR(64) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    attempts INT NOT NULL,
+    next_attempt_at TIMESTAMPTZ(6) NOT NULL,
+    last_error TEXT NULL,
+    created_at TIMESTAMPTZ(6) NOT NULL,
+    sent_at TIMESTAMPTZ(6) NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_deliveries_event_channel ON deliveries (event_id, channel);
+
+CREATE INDEX IF NOT EXISTS idx_deliveries_due ON deliveries (status, next_attempt_at);
+
+CREATE INDEX IF NOT EXISTS idx_deliveries_site ON deliveries (channel, site_id, event_id);
+
+CREATE INDEX IF NOT EXISTS idx_deliveries_created_at ON deliveries (created_at);
+
+CREATE TABLE IF NOT EXISTS delivery_cursors (
+    channel VARCHAR(64) PRIMARY KEY,
+    last_event_id BIGINT NOT NULL
+);
+
 INSERT INTO schema_version (version)
-SELECT 2 WHERE NOT EXISTS (SELECT 1 FROM schema_version);
+SELECT 3 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

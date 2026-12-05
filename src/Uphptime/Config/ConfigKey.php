@@ -43,6 +43,9 @@ enum ConfigKey: string
     case MaxDelegatesPerAcquisition                  = 'max_delegates_per_acquisition';
     case MaxRedirects                                = 'max_redirects';
     case NodeUrl                                     = 'node_url';
+    case NotifyChannels                              = 'notify_channels';
+    case NotifyRequestTimeoutSeconds                 = 'notify_request_timeout_seconds';
+    case NotifyRunBudgetSeconds                      = 'notify_run_budget_seconds';
     case PeerReputationConfirmationDisagreementAlpha = 'peer_reputation_confirmation_disagreement_alpha';
     case PeerReputationCooldownBackoffMultiplier     = 'peer_reputation_cooldown_backoff_multiplier';
     case PeerReputationCooldownSeconds               = 'peer_reputation_cooldown_seconds';
@@ -131,6 +134,9 @@ enum ConfigKey: string
             self::ReportApiKey, self::SecretsFile => '',
             self::ReportCorsAllowedOrigin => '*',
             self::NodeUrl => '',
+            self::NotifyChannels => [],
+            self::NotifyRequestTimeoutSeconds => 10,
+            self::NotifyRunBudgetSeconds => 20,
         };
     }
 

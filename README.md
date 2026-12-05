@@ -546,7 +546,7 @@ poller on a different host or network from the node so both cases are noticed. T
 
 Each script times out and retries a request, and keeps its cursor and alert state in a state file. It alerts once when the node is unreachable (after two failed polls in a row), once when the node answers but has stopped checking, and once when the key is rejected, then again when each recovers. Exit codes are `0` healthy, `1` unreachable, `2` key rejected and `3` not checking. To watch a second node, run the script again with that node's URL, token and a different state file.
 
-Everything about notifications, including the planned push channels, is in [`docs/notifications.md`](https://github.com/lachlan-00/uphptime/blob/main/docs/notifications.md).
+Push delivery (queued, retried, per-channel filters) has its machinery in place and gains its channels one at a time; everything about notifications is in [`docs/notifications.md`](https://github.com/lachlan-00/uphptime/blob/main/docs/notifications.md).
 
 ## Development
 

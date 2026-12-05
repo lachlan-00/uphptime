@@ -84,6 +84,10 @@ final class Config
         public readonly int $checkDueGraceSeconds = 30,
         public readonly string $nodeUrl = '',
         public readonly string $secretsFile = '',
+        /** @var array<array-key, mixed> */
+        public readonly array $notifyChannels = [],
+        public readonly int $notifyRequestTimeoutSeconds = 10,
+        public readonly int $notifyRunBudgetSeconds = 20,
     ) {}
 
     // Returns the process-wide config instance, loading it from $configPath on first use.

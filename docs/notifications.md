@@ -4,7 +4,7 @@ uPHPtime tells you about outages in two ways that use the same events:
 
 |                  | Pull (available now)                | Push (planned)                                        |
 |------------------|-------------------------------------|-------------------------------------------------------|
-| How              | Your script polls `/events/v1/feed` | The node sends to ntfy, a webhook, a command or email |
+| How              | Your script polls `/events/v1/feed` | The node sends to a webhook, a command or email       |
 | Speed            | As fast as you poll                 | Immediate                                             |
 | Node itself down | **Detected**: the poll fails        | Not detected: a dead node sends nothing               |
 | Best for         | Runbooks, cron, anything you script | Phones and chat                                       |
@@ -121,27 +121,48 @@ Run the poller somewhere other than the node, otherwise an outage takes the aler
 - **`cursor_reset: true`:** expected after a restore; handle the events again, deduplicating on your side.
 - **"Not checking" alert:** the node is up but `check:run` is not running; check its timer or cron.
 
-## Push channels (planned)
+## Push channels
 
-Not built yet. Each channel will read the same events as the feed, so push and pull never disagree.
+Each channel reads the same events as the feed, so push and pull never disagree. The delivery machinery below is built; the channel types themselves (local command, webhook, Microsoft Graph email, then SMTP) arrive one at a time, so until the first one is added `notify_channels` has nothing to send to.
 
 ### Delivery
 
-- Sending is queued, not inline, so a slow channel never delays a check. A `notify:run` command sends due deliveries and retries with backoff (1, 5, 15, 60 minutes) before marking one `dead` with its reason.
+- Sending is queued, not inline, so a slow channel never delays a check. `notify:run` reads each channel's cursor into the event feed, queues one delivery per matching event, and sends what is due. `check:run` runs it at the end, after releasing its own lock, and a failure in it can never change `check:run`'s result or exit code; also schedule `notify:run` every minute so recoveries found by `check:recheck` go out promptly.
+- A channel seen for the first time starts at the newest event, so enabling one never replays history. A channel that is switched off skips ahead the same way.
+- A failed send is retried after 1, 5, 15 and 60 minutes. After the fifth failed attempt, or at once when the receiver rejects the message for good, the delivery is marked `dead` with its reason. A channel that is removed from config abandons its waiting deliveries.
 - Delivery is at least once. Receivers must remove duplicates using the event `id`.
-- A `recovered` is only sent after its `down` was delivered or went `dead`.
-- `notify:test <channel>` sends a harmless test message, and `notify:list` shows pending, failed and dead deliveries.
-- An optional flap window holds a `down` for a set time and sends neither it nor its `recovered` if the site comes back inside the window. The feed still shows every event.
-- Each channel can filter by group and event kind, like a puller.
-- Secrets are referenced from environment variables, never stored in exports, logs or events.
+- Events of one site go out in order: a `recovered` is only sent after the `down` before it was sent or went `dead`. Other sites are not held up.
+- `notify:run` has its own lock and a time budget (`notify_run_budget_seconds`, default 20, or `--budget=`); each send gets at most `notify_request_timeout_seconds` (default 10) and never more than what is left of the budget. What does not fit waits for the next run.
+- `notify:test NAME` sends a clearly marked test notification straight to a channel without queueing it. `notify:list` shows the channels (never their settings), any broken entries, and the newest deliveries that are not yet sent (`--status=sent,pending,failed,dead`, `--limit=`).
+- Deliveries are pruned with events after `retention_days`.
+- An optional flap window will hold a `down` for a set time and send neither it nor its `recovered` if the site comes back inside the window. The feed still shows every event.
+- Secrets are never stored in exports, logs or events: a channel names a secret from the secrets file (or the `UPHPTIME_SECRET_<NAME>` environment variable) instead of holding the value.
+
+### Configuring channels
+
+Channels live under `notify_channels` in `node.json`, keyed by a short name (lowercase letters, digits, `_` and `-`):
+
+```json
+{
+  "notify_channels": {
+    "oncall": {
+      "type": "webhook",
+      "enabled": true,
+      "groups": ["prod"],
+      "events": ["down", "recovered"]
+    }
+  }
+}
+```
+
+`enabled` (default true), `groups` and `events` work like a puller's filters; every other key belongs to the channel's type. A broken entry is reported by `notify:list` and `notify:run` and never stops the other channels or the checks.
 
 ### Channels
 
 | Channel               | For                                      | Notes                                                                                                                       |
 |-----------------------|------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| ntfy                  | Android push                             | Self-hostable. `down` is high priority. The Android app subscribes to the topic. Use HTTPS so push can wake the phone       |
-| Webhook               | Teams, Slack, Power Automate, Logic Apps | Signed JSON POST, below                                                                                                     |
 | Local command         | Anything on the node's host              | Runs a fixed executable with the event as JSON on stdin; no shell, with a timeout                                           |
+| Webhook               | Teams, Slack, Power Automate, Logic Apps | Signed JSON POST, below                                                                                                     |
 | Microsoft Graph email | Exchange Online                          | OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH needed         |
 | SMTP                  | Relays and your own mail server          | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
 

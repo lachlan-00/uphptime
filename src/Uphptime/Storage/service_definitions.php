@@ -28,8 +28,10 @@ use function DI\factory;
 
 use Psr\Container\ContainerInterface;
 use Uphptime\Config\Config;
+use Uphptime\Storage\DeliveryRepositoryInterface;
 use Uphptime\Storage\EventRepositoryInterface;
 use Uphptime\Storage\HistoryRepositoryInterface;
+use Uphptime\Storage\JsonDeliveryRepository;
 use Uphptime\Storage\JsonEventRepository;
 use Uphptime\Storage\JsonHistoryRepository;
 use Uphptime\Storage\JsonMaintenanceScheduleRepository;
@@ -41,6 +43,7 @@ use Uphptime\Storage\JsonSiteRepository;
 use Uphptime\Storage\MaintenanceScheduleRepositoryInterface;
 use Uphptime\Storage\Pdo\MySqlDialect;
 use Uphptime\Storage\Pdo\PdoConnectionFactory;
+use Uphptime\Storage\Pdo\PdoDeliveryRepository;
 use Uphptime\Storage\Pdo\PdoEventRepository;
 use Uphptime\Storage\Pdo\PdoHistoryRepository;
 use Uphptime\Storage\Pdo\PdoMaintenanceScheduleRepository;
@@ -71,6 +74,13 @@ return [
     SchemaGuard::class => autowire(),
     SchemaMigrator::class => factory(static fn(ContainerInterface $c): SchemaMigrator => new SchemaMigrator($c->get(Config::class)->storageBackend)),
     SqlDialect::class => factory(static fn(ContainerInterface $c): SqlDialect => $c->get(Config::class)->storageBackend === 'pgsql' ? new PostgreSqlDialect() : new MySqlDialect()),
+    DeliveryRepositoryInterface::class => factory(static function (ContainerInterface $c): DeliveryRepositoryInterface {
+        if ($c->get(Config::class)->storageBackend === 'json') {
+            return new JsonDeliveryRepository($c->get(AtomicWriter::class), $c->get('data.dir') . '/deliveries.json');
+        }
+
+        return new PdoDeliveryRepository($c->get(PDO::class), $c->get(SqlDialect::class));
+    }),
     EventRepositoryInterface::class => factory(static function (ContainerInterface $c): EventRepositoryInterface {
         if ($c->get(Config::class)->storageBackend === 'json') {
             return new JsonEventRepository($c->get(AtomicWriter::class), $c->get('data.dir') . '/events.json');

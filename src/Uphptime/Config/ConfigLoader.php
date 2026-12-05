@@ -85,7 +85,25 @@ final class ConfigLoader
             checkDueGraceSeconds: $this->intValue($data, ConfigKey::CheckDueGraceSeconds),
             nodeUrl: $this->stringValue($data, ConfigKey::NodeUrl),
             secretsFile: $this->stringValue($data, ConfigKey::SecretsFile),
+            notifyChannels: $this->arrayValue($data, ConfigKey::NotifyChannels),
+            notifyRequestTimeoutSeconds: $this->intValue($data, ConfigKey::NotifyRequestTimeoutSeconds),
+            notifyRunBudgetSeconds: $this->intValue($data, ConfigKey::NotifyRunBudgetSeconds),
         );
+    }
+
+    // The value as it was written; its entries are checked where they are used, so one bad entry never stops the node loading.
+    /**
+     * @param array<string, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private function arrayValue(array $data, ConfigKey $key): array
+    {
+        $value = $data[$key->value] ?? $key->default();
+        if (!is_array($value)) {
+            throw new RuntimeException(sprintf('Config key "%s" must be an object.', $key->value));
+        }
+
+        return $value;
     }
 
     /** @param array<string, mixed> $data */

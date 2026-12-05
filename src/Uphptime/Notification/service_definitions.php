@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * vim:set softtabstop=4 shiftwidth=4 expandtab:
+ *
+ * LICENSE: GNU Affero General Public License, version 3 (AGPL-3.0-or-later)
+ * Copyright Lachlan de Waard <lachlan.00@gmail.com>, 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+
+namespace Uphptime\Notification;
+
+use function DI\factory;
+
+use Psr\Container\ContainerInterface;
+use Uphptime\Config\Config;
+use Uphptime\Scheduling\Lockfile;
+use Uphptime\Storage\DeliveryRepositoryInterface;
+use Uphptime\Storage\EventRepositoryInterface;
+use Uphptime\Support\ClockInterface;
+
+return [
+    // ChannelFactoryInterface instances, one per channel type; each channel type adds its own.
+    'notify.channel_factories' => [],
+    ChannelRegistry::class => factory(static fn(ContainerInterface $c): ChannelRegistry => new ChannelRegistry(
+        $c->get(Config::class)->notifyChannels,
+        $c->get('notify.channel_factories'),
+    )),
+    NotificationDispatcher::class => factory(static fn(ContainerInterface $c): NotificationDispatcher => new NotificationDispatcher(
+        $c->get(EventRepositoryInterface::class),
+        $c->get(DeliveryRepositoryInterface::class),
+        $c->get(ChannelRegistry::class),
+        $c->get(ClockInterface::class),
+        $c->get(Config::class)->notifyRequestTimeoutSeconds,
+    )),
+    NotificationRunner::class => factory(static fn(ContainerInterface $c): NotificationRunner => new NotificationRunner(
+        $c->get(NotificationDispatcher::class),
+        new Lockfile($c->get('data.dir') . '/notify.lock'),
+        $c->get(Config::class)->notifyRunBudgetSeconds,
+    )),
+];

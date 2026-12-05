@@ -42,6 +42,9 @@ use Uphptime\Cli\Commands\MaintenanceScheduleAssignCommand;
 use Uphptime\Cli\Commands\MaintenanceScheduleListCommand;
 use Uphptime\Cli\Commands\MaintenanceScheduleRemoveCommand;
 use Uphptime\Cli\Commands\MaintenanceScheduleUnassignCommand;
+use Uphptime\Cli\Commands\NotifyListCommand;
+use Uphptime\Cli\Commands\NotifyRunCommand;
+use Uphptime\Cli\Commands\NotifyTestCommand;
 use Uphptime\Cli\Commands\PeersAddCommand;
 use Uphptime\Cli\Commands\PeersAllowlistAddCommand;
 use Uphptime\Cli\Commands\PeersAllowlistClearCommand;
@@ -75,6 +78,7 @@ use Uphptime\Cli\ConsoleOutputInterface;
 use Uphptime\Cli\PeerKeyOptionResolver;
 use Uphptime\Cli\StreamConsoleOutput;
 use Uphptime\Config\Config;
+use Uphptime\Notification\NotificationRunner;
 use Uphptime\Pinger\CacheRefreshRunner;
 use Uphptime\Scheduling\Lockfile;
 use Uphptime\Site\NodeSiteSynchronizer;
@@ -93,6 +97,7 @@ return [
         $c->get(ConsoleOutputInterface::class),
         CheckRecheckCommand::MAX_HOLD_SECONDS + 10,
         $c->get(NodeSiteSynchronizer::class),
+        $c->get(NotificationRunner::class),
     )),
     CheckRecheckCommand::class => factory(static fn(ContainerInterface $c): CheckRecheckCommand => new CheckRecheckCommand(
         $c->get(SiteRechecker::class),
@@ -141,6 +146,9 @@ return [
         'pullers:keys:rotate' => $c->get(PullersKeysRotateCommand::class),
         'pullers:keys:retire' => $c->get(PullersKeysRetireCommand::class),
         'events:list' => $c->get(EventsListCommand::class),
+        'notify:run' => $c->get(NotifyRunCommand::class),
+        'notify:list' => $c->get(NotifyListCommand::class),
+        'notify:test' => $c->get(NotifyTestCommand::class),
         'storage:install' => $c->get(StorageInstallCommand::class),
         'storage:upgrade' => $c->get(StorageUpgradeCommand::class),
         'storage:check' => $c->get(StorageCheckCommand::class),
@@ -163,6 +171,9 @@ return [
     MaintenanceScheduleListCommand::class => autowire(),
     MaintenanceScheduleRemoveCommand::class => autowire(),
     MaintenanceScheduleUnassignCommand::class => autowire(),
+    NotifyListCommand::class => autowire(),
+    NotifyRunCommand::class => autowire(),
+    NotifyTestCommand::class => autowire(),
     PeerKeyOptionResolver::class => autowire(),
     PeersAddCommand::class => autowire(),
     PeersAllowlistAddCommand::class => autowire(),

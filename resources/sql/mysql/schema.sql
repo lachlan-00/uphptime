@@ -204,5 +204,29 @@ CREATE TABLE IF NOT EXISTS puller_keys (
     CONSTRAINT fk_puller_keys_puller FOREIGN KEY (puller_id) REFERENCES pullers (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS deliveries (
+    id BIGINT AUTO_INCREMENT,
+    event_id BIGINT NOT NULL,
+    channel VARCHAR(64) NOT NULL,
+    site_id VARCHAR(64) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    attempts INT NOT NULL,
+    next_attempt_at DATETIME(6) NOT NULL,
+    last_error TEXT NULL,
+    created_at DATETIME(6) NOT NULL,
+    sent_at DATETIME(6) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_deliveries_event_channel (event_id, channel),
+    KEY idx_deliveries_due (status, next_attempt_at),
+    KEY idx_deliveries_site (channel, site_id, event_id),
+    KEY idx_deliveries_created_at (created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS delivery_cursors (
+    channel VARCHAR(64) NOT NULL,
+    last_event_id BIGINT NOT NULL,
+    PRIMARY KEY (channel)
+) ENGINE=InnoDB;
+
 INSERT INTO schema_version (version)
-SELECT 2 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM schema_version);
+SELECT 3 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM schema_version);

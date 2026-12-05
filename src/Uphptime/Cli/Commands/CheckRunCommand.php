@@ -25,10 +25,13 @@ declare(strict_types=1);
 
 namespace Uphptime\Cli\Commands;
 
+use Throwable;
 use Uphptime\Check\CheckRunner;
 use Uphptime\Cli\ArgvOptions;
 use Uphptime\Cli\CommandInterface;
 use Uphptime\Cli\ConsoleOutputInterface;
+use Uphptime\Notification\DispatchSummary;
+use Uphptime\Notification\NotificationRunner;
 use Uphptime\Scheduling\Lockfile;
 use Uphptime\Site\NodeSiteSynchronizer;
 
@@ -43,6 +46,7 @@ final class CheckRunCommand implements CommandInterface
         private readonly ConsoleOutputInterface $output,
         private readonly int $lockWaitSeconds = 0,
         private readonly ?NodeSiteSynchronizer $nodeSiteSynchronizer = null,
+        private readonly ?NotificationRunner $notificationRunner = null,
     ) {}
 
     public function run(array $args): int
@@ -66,22 +70,41 @@ final class CheckRunCommand implements CommandInterface
             $budget  = isset($options['budget']) ? (int) $options['budget'] : null;
             $this->nodeSiteSynchronizer?->sync();
             $summary = $this->checkRunner->run($budget);
-
-            $this->output->writeLine(json_encode([
-                'total_sites' => $summary->totalSites,
-                'checked' => $summary->checked,
-                'skipped_due_to_budget' => $summary->skippedDueToBudget,
-                'skipped_due_to_overlap' => $summary->skippedDueToOverlap,
-                'disabled_sites' => $summary->disabledSites,
-                'not_due' => $summary->notDueSites,
-                'rollups_closed' => $summary->rollupsClosed,
-                'pruned_files' => $summary->prunedFiles,
-                'duration_ms' => $summary->durationMs,
-            ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
-
-            return 0;
         } finally {
             $this->lockfile->release();
+        }
+
+        $result = [
+            'total_sites' => $summary->totalSites,
+            'checked' => $summary->checked,
+            'skipped_due_to_budget' => $summary->skippedDueToBudget,
+            'skipped_due_to_overlap' => $summary->skippedDueToOverlap,
+            'disabled_sites' => $summary->disabledSites,
+            'not_due' => $summary->notDueSites,
+            'rollups_closed' => $summary->rollupsClosed,
+            'pruned_files' => $summary->prunedFiles,
+            'duration_ms' => $summary->durationMs,
+        ];
+
+        // After the check lock is released, so a slow channel never delays the next check; nothing in here can change the exit code.
+        if ($this->notificationRunner instanceof NotificationRunner) {
+            $result['notifications'] = $this->sendNotifications($this->notificationRunner);
+        }
+
+        $this->output->writeLine(json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+
+        return 0;
+    }
+
+    /** @return array<string, mixed> */
+    private function sendNotifications(NotificationRunner $runner): array
+    {
+        try {
+            $summary = $runner->run();
+
+            return $summary instanceof DispatchSummary ? $summary->toArray() : ['skipped' => 'notify:run is already in progress'];
+        } catch (Throwable $throwable) {
+            return ['error' => $throwable::class . ': ' . $throwable->getMessage()];
         }
     }
 }

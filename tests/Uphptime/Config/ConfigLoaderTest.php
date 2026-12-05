@@ -120,6 +120,10 @@ final class ConfigLoaderTest extends TestCase
         self::assertSame(40.0, $config->peerReputationExclusionThreshold);
         self::assertSame(45.0, $config->peerReputationProbationScore);
         self::assertSame(30, $config->checkDueGraceSeconds);
+        self::assertSame('', $config->secretsFile);
+        self::assertSame([], $config->notifyChannels);
+        self::assertSame(10, $config->notifyRequestTimeoutSeconds);
+        self::assertSame(20, $config->notifyRunBudgetSeconds);
     }
 
     public function testNonArrayTcpPortAllowlistThrows(): void
@@ -144,6 +148,25 @@ final class ConfigLoaderTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         (new ConfigLoader())->load($this->tempFile);
+    }
+
+    public function testNonObjectNotifyChannelsThrows(): void
+    {
+        file_put_contents($this->tempFile, json_encode(['notify_channels' => 'hook']));
+
+        $this->expectException(RuntimeException::class);
+        (new ConfigLoader())->load($this->tempFile);
+    }
+
+    public function testNotifyChannelsAreKeptAsWrittenSoABadEntryNeverStopsTheNodeLoading(): void
+    {
+        file_put_contents($this->tempFile, json_encode(['notify_channels' => ['hook' => ['type' => 'webhook'], 'Bad Name' => 'text'], 'notify_run_budget_seconds' => 5, 'secrets_file' => 'my-secrets.json']));
+
+        $config = (new ConfigLoader())->load($this->tempFile);
+
+        self::assertSame(['hook' => ['type' => 'webhook'], 'Bad Name' => 'text'], $config->notifyChannels);
+        self::assertSame(5, $config->notifyRunBudgetSeconds);
+        self::assertSame('my-secrets.json', $config->secretsFile);
     }
 
     public function testPreviousDefaultUserAgentsUseCurrentVersion(): void
