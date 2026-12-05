@@ -36,6 +36,36 @@ final class ConfigCheckCommandTest extends TestCase
     private string $configPath;
     private FakeConsoleOutput $output;
 
+    public function testAnEmptyObjectIsAValidConfigWithEveryKeyMissing(): void
+    {
+        file_put_contents($this->configPath, '{}');
+
+        self::assertSame(1, $this->command()->run([]));
+        self::assertSame('missing_keys', $this->output->lastLineDecoded()['status']);
+    }
+
+    public function testATopLevelListIsNotAConfig(): void
+    {
+        file_put_contents($this->configPath, '[1, 2]');
+
+        self::assertSame(1, $this->command()->run([]));
+        self::assertStringContainsString('the top level must be { ... }', (string) $this->output->lastErrorLine());
+    }
+
+    public function testBrokenJsonIsReportedWithItsLineAndColumn(): void
+    {
+        file_put_contents($this->configPath, "{\n  \"notify_channels\": [\n    \"ops\": {}\n  ]\n}\n");
+
+        $exit = $this->command()->run([]);
+
+        self::assertSame(1, $exit);
+        $body = json_decode((string) $this->output->lastErrorLine(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('invalid_json', $body['status']);
+        self::assertStringContainsString('line 3, column 10', $body['error']);
+        self::assertStringContainsString('use { } for an object', $body['error']);
+        self::assertSame($this->configPath, $body['path']);
+    }
+
     public function testCompleteConfigReportsOk(): void
     {
         $complete = [];

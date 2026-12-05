@@ -25,7 +25,11 @@ declare(strict_types=1);
  */
 
 use Uphptime\Cli\CliApplication;
+use Uphptime\Cli\Commands\ConfigCheckCommand;
+use Uphptime\Cli\StreamConsoleOutput;
+use Uphptime\Config\ConfigException;
 use Uphptime\DicBuilder;
+use Uphptime\Support\AtomicWriter;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -35,7 +39,18 @@ if (!is_string($configPath) || $configPath === '') {
     $configPath = $root . '/config/node.json';
 }
 
-$container = (new DicBuilder())->build($configPath);
-$app       = $container->get(CliApplication::class);
+// config:check is how a broken config gets diagnosed, so it must not need the config to load first.
+if (($argv[1] ?? '') === 'config:check') {
+    exit((new ConfigCheckCommand($configPath, new AtomicWriter(), new StreamConsoleOutput(STDOUT, STDERR)))->run(array_slice($argv, 2)));
+}
+
+try {
+    $container = (new DicBuilder())->build($configPath);
+    $app       = $container->get(CliApplication::class);
+} catch (ConfigException $configException) {
+    fwrite(STDERR, json_encode(['error' => $configException->getMessage(), 'next_step' => 'Fix the config file, then run: php bin/uphptime config:check'], JSON_UNESCAPED_SLASHES) . "\n");
+
+    exit(1);
+}
 
 exit($app->run($argv));

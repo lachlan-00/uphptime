@@ -29,11 +29,12 @@ use Uphptime\Cli\ArgvOptions;
 use Uphptime\Cli\CommandInterface;
 use Uphptime\Cli\ConsoleOutputInterface;
 use Uphptime\Config\ConfigKey;
+use Uphptime\Config\ConfigLoader;
 use Uphptime\Support\AtomicWriter;
 
 /**
  * Reports any config/node.json key that's absent (and so silently falling back to its
- * ConfigKey default); --fix rewrites the file with those keys added, touching nothing else.
+ * ConfigKey default) or a file that is not valid JSON, with the line and column of the mistake; --fix rewrites the file with those keys added, touching nothing else.
  */
 final class ConfigCheckCommand implements CommandInterface
 {
@@ -51,7 +52,7 @@ final class ConfigCheckCommand implements CommandInterface
         $decoded = $this->readConfig();
         if ($decoded === null) {
             $this->output->writeErrorLine(json_encode(
-                ['error' => sprintf('Config file is not a valid JSON object: %s', $this->configPath)],
+                ['path' => $this->configPath, 'status' => 'invalid_json', 'error' => ConfigLoader::invalidJsonMessage((string) $this->writer->read($this->configPath), $this->configPath)],
                 JSON_THROW_ON_ERROR,
             ));
 
@@ -115,6 +116,7 @@ final class ConfigCheckCommand implements CommandInterface
 
         $decoded = json_decode($raw, true);
 
-        return is_array($decoded) ? $decoded : null;
+        // A list ([...]) is valid JSON but not a config; an empty {} decodes to [] and is fine.
+        return is_array($decoded) && ($decoded === [] || !array_is_list($decoded)) ? $decoded : null;
     }
 }

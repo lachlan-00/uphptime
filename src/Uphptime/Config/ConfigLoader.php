@@ -25,7 +25,6 @@ declare(strict_types=1);
 
 namespace Uphptime\Config;
 
-use RuntimeException;
 use Uphptime\Version;
 
 /**
@@ -33,6 +32,22 @@ use Uphptime\Version;
  */
 final class ConfigLoader
 {
+    // Names the file and, when the text is not JSON at all, the line and column of the first mistake.
+    public static function invalidJsonMessage(string $contents, string $path): string
+    {
+        $where = JsonSyntax::explain($contents);
+        if ($where !== null) {
+            return sprintf('Config file is not valid JSON, %s (%s)', $where, $path);
+        }
+
+        json_decode($contents, true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return sprintf('Config file is not valid JSON: %s (%s)', json_last_error_msg(), $path);
+        }
+
+        return sprintf('Config file is not a valid JSON object: the top level must be { ... } (%s)', $path);
+    }
+
     public function load(string $path): Config
     {
         $data = $this->readJsonFile($path);
@@ -101,7 +116,7 @@ final class ConfigLoader
     {
         $value = $data[$key->value] ?? $key->default();
         if (!is_array($value)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be an object.', $key->value));
+            throw new ConfigException(sprintf('Config key "%s" must be an object.', $key->value));
         }
 
         return $value;
@@ -112,7 +127,7 @@ final class ConfigLoader
     {
         $value = $data[$key->value] ?? $key->default();
         if (!is_bool($value)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be a boolean.', $key->value));
+            throw new ConfigException(sprintf('Config key "%s" must be a boolean.', $key->value));
         }
 
         return $value;
@@ -124,7 +139,7 @@ final class ConfigLoader
     {
         $value = $data[$key->value] ?? $key->default();
         if (!is_float($value) && !is_int($value)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be a number.', $key->value));
+            throw new ConfigException(sprintf('Config key "%s" must be a number.', $key->value));
         }
 
         return (float) $value;
@@ -138,13 +153,13 @@ final class ConfigLoader
     {
         $value = $data[$key->value] ?? $key->default();
         if (!is_array($value)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be an array.', $key->value));
+            throw new ConfigException(sprintf('Config key "%s" must be an array.', $key->value));
         }
 
         $ints = [];
         foreach ($value as $item) {
             if (!is_int($item)) {
-                throw new RuntimeException(sprintf('Config key "%s" must be an array of integers.', $key->value));
+                throw new ConfigException(sprintf('Config key "%s" must be an array of integers.', $key->value));
             }
 
             $ints[] = $item;
@@ -158,7 +173,7 @@ final class ConfigLoader
     {
         $value = $data[$key->value] ?? $key->default();
         if (!is_int($value)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be an integer.', $key->value));
+            throw new ConfigException(sprintf('Config key "%s" must be an integer.', $key->value));
         }
 
         return $value;
@@ -174,12 +189,12 @@ final class ConfigLoader
 
         $contents = file_get_contents($path);
         if ($contents === false) {
-            throw new RuntimeException(sprintf('Unable to read config file: %s', $path));
+            throw new ConfigException(sprintf('Unable to read config file: %s', $path));
         }
 
         $decoded = json_decode($contents, true);
-        if (!is_array($decoded)) {
-            throw new RuntimeException(sprintf('Config file is not a valid JSON object: %s', $path));
+        if (!is_array($decoded) || array_is_list($decoded) && $decoded !== []) {
+            throw new ConfigException(self::invalidJsonMessage($contents, $path));
         }
 
         return $decoded;
@@ -191,7 +206,7 @@ final class ConfigLoader
     {
         $value = $this->stringValue($data, $key);
         if (!in_array($value, $key->allowedStrings(), true)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be one of: %s.', $key->value, implode(', ', $key->allowedStrings())));
+            throw new ConfigException(sprintf('Config key "%s" must be one of: %s.', $key->value, implode(', ', $key->allowedStrings())));
         }
 
         return $value;
@@ -205,13 +220,13 @@ final class ConfigLoader
     {
         $value = $data[$key->value] ?? $key->default();
         if (!is_array($value)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be an array.', $key->value));
+            throw new ConfigException(sprintf('Config key "%s" must be an array.', $key->value));
         }
 
         $strings = [];
         foreach ($value as $item) {
             if (!is_string($item)) {
-                throw new RuntimeException(sprintf('Config key "%s" must be an array of strings.', $key->value));
+                throw new ConfigException(sprintf('Config key "%s" must be an array of strings.', $key->value));
             }
 
             $strings[] = $item;
@@ -225,7 +240,7 @@ final class ConfigLoader
     {
         $value = $data[$key->value] ?? $key->default();
         if (!is_string($value)) {
-            throw new RuntimeException(sprintf('Config key "%s" must be a string.', $key->value));
+            throw new ConfigException(sprintf('Config key "%s" must be a string.', $key->value));
         }
 
         return $value;
