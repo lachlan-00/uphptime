@@ -162,8 +162,8 @@ Channels live under `notify_channels` in `node.json`, keyed by a short name (low
 | Channel               | For                                      | Notes                                                                                                                       |
 |-----------------------|------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
 | Local command         | Anything on the node's host              | Available now, see below                                                                                                    |
-| Webhook               | Power Automate, Logic Apps, your own API | Available now: signed JSON POST, below                                                                                      |
-| Microsoft Graph email | Exchange Online                          | OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH needed         |
+| Webhook               | Slack, Teams, your own API               | Available now: signed JSON POST, or a Slack or Teams message, below                                                         |
+| Microsoft Graph email | Exchange Online                          | Available now: OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH |
 | SMTP                  | Relays and your own mail server          | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
 
 HTTP channels use the node's outbound HTTP client with timeouts, and refuse private-range targets unless explicitly allowed.
@@ -255,3 +255,32 @@ With `format` set to `slack` or `teams` the body is a short chat message instead
 - **Slack:** create an app with Incoming Webhooks enabled, add a webhook for the channel, and store its URL as the secret. Slack answers `200` with the text `ok`.
 - **Teams:** use the Workflows app in the channel and choose the template for posting to a channel when a Teams webhook request is received, then store the URL it gives you. The node sends the message with an Adaptive Card attachment, which that trigger accepts. The older Office 365 connector webhooks have been retired by Microsoft and are not supported. Check the template is available in your tenant under your licence before relying on it.
 - The `X-Uphptime-*` headers are still sent, and `signing_secret` still signs, but neither Slack nor Teams verifies them, so the URL secret is what protects the channel.
+
+### Microsoft Graph email
+
+Sends a plain-text email from one mailbox through Microsoft Graph. There is no SMTP and no mailbox password: the node signs in as an app registration (OAuth2 client credentials) and calls `sendMail`.
+
+```json
+{
+  "notify_channels": {
+    "ops_mail": {
+      "type": "graph_mail",
+      "tenant_id": "11111111-2222-3333-4444-555555555555",
+      "client_id": "66666666-7777-8888-9999-000000000000",
+      "client_secret": "graph_client_secret",
+      "from": "alerts@example.com",
+      "to": ["ops@example.com", "oncall@example.com"],
+      "events": ["down", "recovered"]
+    }
+  }
+}
+```
+
+- `tenant_id` is the directory ID (or its domain name), `client_id` the application (client) ID. `client_secret` is not the secret itself but the **name** of a secret in the secrets file (or `UPHPTIME_SECRET_GRAPH_CLIENT_SECRET`), read each time a token is needed.
+- `from` is the sending mailbox and `to` one address or up to 20. `save_to_sent_items` (default `false`) keeps a copy in the sender's Sent Items. `timeout_seconds` (1 to 300) can only shorten `notify_request_timeout_seconds`.
+- Set up in Entra: register an application, add the **Mail.Send** application permission and grant admin consent, and create a client secret. Mail.Send as an application permission can send as any mailbox, so **limit it to the one sending mailbox with an application access policy** (Exchange Online `New-ApplicationAccessPolicy`, or the newer RBAC for Applications) before using it. Check Microsoft's current documentation for the exact commands, as they have been changing.
+- The access token is kept in memory for its lifetime only; nothing is written to disk. Calls go to `login.microsoftonline.com` and `graph.microsoft.com` under the same egress rules as a check. Sovereign clouds (US Government, China) are not supported yet.
+- Failures are retried with the usual backoff, including `401` and `403` (a wrong or expired client secret, a missing permission or a blocking access policy are things an operator can fix), and `Retry-After` is honoured. A `400` or other client error is final. Delivery errors name only Microsoft's short error code, such as `invalid_client` or `ErrorAccessDenied`, never a token, secret or response text.
+- Client secrets expire (at most 24 months): put the expiry date in your calendar, and replace the secret in the secrets file before then.
+
+Try it with `php bin/uphptime notify:test ops_mail`.

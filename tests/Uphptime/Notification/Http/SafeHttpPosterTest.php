@@ -182,6 +182,15 @@ final class SafeHttpPosterTest extends TestCase
         self::assertSame($status, $this->poster(true)->post(self::$server->baseUrl() . '/status/' . $status, [], '{}', 5.0)->statusCode);
     }
 
+    public function testTheResponseBodyIsReturnedButCapped(): void
+    {
+        $small = $this->poster(true)->post(sprintf('http://127.0.0.1:%d/status/200', self::$server->port()), [], '{}', 5.0);
+        self::assertSame('a short body', $small->body);
+
+        $big = $this->poster(true)->post(sprintf('http://127.0.0.1:%d/big', self::$server->port()), [], '{}', 5.0);
+        self::assertSame(SafeHttpPoster::MAX_BODY_BYTES, strlen($big->body));
+    }
+
     protected function setUp(): void
     {
         self::$server->clearRequests();

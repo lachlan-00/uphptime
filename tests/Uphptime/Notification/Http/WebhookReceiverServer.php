@@ -29,7 +29,7 @@ use Uphptime\Tests\Support\SpawnedPhpServer;
 
 /**
  * A real local HTTP receiver for webhook tests. It logs every request it gets and answers /status/NNN with that
- * status (optionally with ?retry_after= and ?location=), and /slow after two seconds.
+ * status (optionally with ?retry_after= and ?location=), /slow after two seconds, and /big with a 200 000 byte body.
  */
 final class WebhookReceiverServer
 {
@@ -55,6 +55,10 @@ final class WebhookReceiverServer
                 sleep(2);
             }
 
+            if ($path === '/big') {
+                echo str_repeat('x', 200000);
+            }
+
             if (preg_match('#^/status/(\d{3})$#', $path, $matches) === 1) {
                 http_response_code((int) $matches[1]);
                 if (isset($_GET['retry_after'])) {
@@ -63,7 +67,7 @@ final class WebhookReceiverServer
                 if (isset($_GET['location'])) {
                     header('Location: ' . $_GET['location']);
                 }
-                echo 'a body that is ignored';
+                echo 'a short body';
             }
             PHP_WRAP);
 

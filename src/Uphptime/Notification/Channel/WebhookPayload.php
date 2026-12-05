@@ -25,8 +25,8 @@ declare(strict_types=1);
 
 namespace Uphptime\Notification\Channel;
 
-use DateTimeInterface;
 use Uphptime\Notification\EventKind;
+use Uphptime\Notification\EventText;
 use Uphptime\Notification\NotificationEvent;
 
 /**
@@ -38,8 +38,6 @@ final class WebhookPayload
 {
     public const FORMATS = ['json', 'slack', 'teams'];
 
-    private const MAX_ERROR_LENGTH = 300;
-
     /** @return array<string, mixed> */
     public static function build(string $format, NotificationEvent $event): array
     {
@@ -48,52 +46,6 @@ final class WebhookPayload
             'teams' => self::teams($event),
             default => $event->toArray(),
         };
-    }
-
-    // One line, bounded, so a hostile or huge check error cannot flood a channel.
-    private static function clean(string $text): string
-    {
-        $text = trim((string) preg_replace('/[\x00-\x1F\x7F\s]+/u', ' ', $text));
-
-        return mb_strlen($text) > self::MAX_ERROR_LENGTH ? mb_substr($text, 0, self::MAX_ERROR_LENGTH - 1) . '…' : $text;
-    }
-
-    /** @return string[] plain detail lines, no markup */
-    private static function details(NotificationEvent $event): array
-    {
-        $lines = [];
-        if ($event->kind === EventKind::Down) {
-            $lines[] = 'Down since ' . ($event->downSince ?? $event->occurredAt)->format('Y-m-d H:i:s T');
-            if ($event->error !== null && $event->error !== '') {
-                $lines[] = 'Reason: ' . self::clean($event->error);
-            }
-        } else {
-            $lines[] = 'Recovered at ' . $event->occurredAt->format('Y-m-d H:i:s T');
-            if ($event->durationSeconds !== null) {
-                $lines[] = 'Down for ' . self::duration($event->durationSeconds);
-            }
-        }
-
-        $lines[] = 'Reported by ' . $event->source . ' at ' . $event->occurredAt->format(DateTimeInterface::ATOM);
-
-        return $lines;
-    }
-
-    private static function duration(int $seconds): string
-    {
-        if ($seconds < 60) {
-            return $seconds . 's';
-        }
-
-        $parts = [];
-        foreach (['d' => 86400, 'h' => 3600, 'm' => 60] as $unit => $size) {
-            if ($seconds >= $size) {
-                $parts[] = intdiv($seconds, $size) . $unit;
-                $seconds %= $size;
-            }
-        }
-
-        return implode(' ', array_slice($parts, 0, 2));
     }
 
     // Slack treats & < > as control characters in message text.
@@ -105,8 +57,8 @@ final class WebhookPayload
     private static function slackText(NotificationEvent $event): string
     {
         $icon = $event->kind === EventKind::Down ? ':red_circle: ' : ':large_green_circle: ';
-        $text = $icon . '*' . self::slackEscape(self::title($event)) . '*';
-        foreach (self::details($event) as $line) {
+        $text = $icon . '*' . self::slackEscape(EventText::title($event)) . '*';
+        foreach (EventText::details($event) as $line) {
             $text .= "\n" . self::slackEscape($line);
         }
 
@@ -118,13 +70,13 @@ final class WebhookPayload
     {
         $body = [[
             'type' => 'TextBlock',
-            'text' => self::title($event),
+            'text' => EventText::title($event),
             'weight' => 'Bolder',
             'size' => 'Medium',
             'color' => $event->kind === EventKind::Down ? 'Attention' : 'Good',
             'wrap' => true,
         ]];
-        foreach (self::details($event) as $line) {
+        foreach (EventText::details($event) as $line) {
             // Adaptive Card text renders a subset of markdown; escape its markers rather than trust the content.
             $body[] = ['type' => 'TextBlock', 'text' => addcslashes($line, '\\`*_{}[]()#+-.!|<>~'), 'wrap' => true, 'spacing' => 'Small'];
         }
@@ -142,12 +94,5 @@ final class WebhookPayload
                 ],
             ]],
         ];
-    }
-
-    private static function title(NotificationEvent $event): string
-    {
-        $groups = $event->groups === [] ? '' : ' (' . implode(', ', $event->groups) . ')';
-
-        return ($event->kind === EventKind::Down ? 'DOWN: ' : 'RECOVERED: ') . $event->siteName . $groups;
     }
 }

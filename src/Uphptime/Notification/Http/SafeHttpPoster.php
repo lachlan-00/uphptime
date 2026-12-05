@@ -36,11 +36,13 @@ use Uphptime\Version;
 /**
  * A POST under the same egress rules as a check: the host is resolved once, the address must pass the egress
  * policy, and curl is pinned to that address (so DNS cannot change between the check and the connect). Redirects are
- * never followed, TLS is verified, and the response body is thrown away. Errors never repeat the URL, which may
+ * never followed, TLS is verified, and only the first MAX_BODY_BYTES of the response body are kept. Errors never repeat the URL, which may
  * carry a secret token.
  */
 final class SafeHttpPoster implements HttpPosterInterface
 {
+    public const MAX_BODY_BYTES = 65_536;
+
     private const MAX_RETRY_AFTER_SECONDS = 86_400;
 
     public function __construct(
@@ -88,6 +90,7 @@ final class SafeHttpPoster implements HttpPosterInterface
         }
 
         $retryAfter = null;
+        $response   = '';
         $handle     = curl_init($url);
         if ($handle === false) {
             throw new RuntimeException('Unable to initialize cURL.');
@@ -107,7 +110,13 @@ final class SafeHttpPoster implements HttpPosterInterface
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            CURLOPT_WRITEFUNCTION => static fn($handle, string $chunk): int => strlen($chunk),
+            CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$response): int {
+                if (strlen($response) < self::MAX_BODY_BYTES) {
+                    $response .= substr($chunk, 0, self::MAX_BODY_BYTES - strlen($response));
+                }
+
+                return strlen($chunk);
+            },
             CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$retryAfter): int {
                 if (preg_match('/^Retry-After:\s*(.+?)\s*$/i', $line, $matches) === 1) {
                     $retryAfter = self::parseRetryAfter($matches[1]);
@@ -127,6 +136,6 @@ final class SafeHttpPoster implements HttpPosterInterface
             throw new RuntimeException(sprintf('The webhook request failed: %s.', curl_strerror(curl_errno($handle))));
         }
 
-        return new HttpPostResult(curl_getinfo($handle, CURLINFO_RESPONSE_CODE), $retryAfter);
+        return new HttpPostResult(curl_getinfo($handle, CURLINFO_RESPONSE_CODE), $retryAfter, $response);
     }
 }

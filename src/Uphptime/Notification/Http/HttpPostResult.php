@@ -25,11 +25,13 @@ declare(strict_types=1);
 
 namespace Uphptime\Notification\Http;
 
-// The status of a completed POST, and how long the receiver asked us to wait before trying again, when it said.
+// The status of a completed POST, how long the receiver asked us to wait before trying again (when it said), and the
+// start of the response body (at most SafeHttpPoster::MAX_BODY_BYTES), which only the token exchange ever reads.
 final class HttpPostResult
 {
     public function __construct(
         public readonly int $statusCode,
         public readonly ?int $retryAfterSeconds = null,
+        public readonly string $body = '',
     ) {}
 }

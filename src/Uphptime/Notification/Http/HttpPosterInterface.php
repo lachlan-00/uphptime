@@ -28,7 +28,7 @@ namespace Uphptime\Notification\Http;
 use RuntimeException;
 use Uphptime\Pinger\EgressPolicyException;
 
-// Sends one POST and reports the status; the response body is never needed.
+// Sends one POST and reports the status (and a bounded piece of the body).
 interface HttpPosterInterface
 {
     /**

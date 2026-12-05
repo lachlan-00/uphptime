@@ -32,6 +32,7 @@ use function DI\get;
 use Psr\Container\ContainerInterface;
 use Uphptime\Config\Config;
 use Uphptime\Notification\Channel\CommandChannelFactory;
+use Uphptime\Notification\Channel\GraphMailChannelFactory;
 use Uphptime\Notification\Channel\WebhookChannelFactory;
 use Uphptime\Notification\Http\HttpPosterInterface;
 use Uphptime\Notification\Http\SafeHttpPoster;
@@ -46,7 +47,7 @@ use Uphptime\Support\ClockInterface;
 
 return [
     // ChannelFactoryInterface instances, one per channel type; each channel type adds its own.
-    'notify.channel_factories' => [get(CommandChannelFactory::class), get(WebhookChannelFactory::class)],
+    'notify.channel_factories' => [get(CommandChannelFactory::class), get(WebhookChannelFactory::class), get(GraphMailChannelFactory::class)],
     CommandChannelFactory::class => autowire(),
     HttpPosterInterface::class => factory(static fn(ContainerInterface $c): HttpPosterInterface => new SafeHttpPoster(
         $c->get(DnsResolverInterface::class),
@@ -56,6 +57,7 @@ return [
         $c->get(Config::class)->httpUserAgent,
     )),
     WebhookChannelFactory::class => autowire(),
+    GraphMailChannelFactory::class => autowire(),
     ChannelRegistry::class => factory(static fn(ContainerInterface $c): ChannelRegistry => new ChannelRegistry(
         $c->get(Config::class)->notifyChannels,
         $c->get('notify.channel_factories'),
