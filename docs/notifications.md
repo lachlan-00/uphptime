@@ -123,7 +123,7 @@ Run the poller somewhere other than the node, otherwise an outage takes the aler
 
 ## Push channels
 
-Each channel reads the same events as the feed, so push and pull never disagree. The delivery machinery below is built, and channel types arrive one at a time: the local command channel is available now, with webhook, Microsoft Graph email and SMTP to follow.
+Each channel reads the same events as the feed, so push and pull never disagree. The delivery machinery below is built, and channel types arrive one at a time: the local command and webhook channels are available now, with Microsoft Graph email and SMTP to follow.
 
 ### Delivery
 
@@ -162,7 +162,7 @@ Channels live under `notify_channels` in `node.json`, keyed by a short name (low
 | Channel               | For                                      | Notes                                                                                                                       |
 |-----------------------|------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
 | Local command         | Anything on the node's host              | Available now, see below                                                                                                    |
-| Webhook               | Teams, Slack, Power Automate, Logic Apps | Signed JSON POST, below                                                                                                     |
+| Webhook               | Power Automate, Logic Apps, your own API | Available now: signed JSON POST, below                                                                                      |
 | Microsoft Graph email | Exchange Online                          | OAuth2 app credentials with `sendMail`, limited by an application access policy to one mailbox. No SMTP AUTH needed         |
 | SMTP                  | Relays and your own mail server          | `auth: none\|login\|plain`, `tls: none\|starttls\|tls`. Not suitable for Exchange Online, which is retiring basic SMTP AUTH |
 
@@ -195,15 +195,46 @@ Runs a fixed executable on the node's host each time an event is delivered:
 
 Try it with `php bin/uphptime notify:test oncall`.
 
-### Webhook contract
+### Webhook
 
-The body is the event JSON shown above. Headers:
+POSTs the event JSON to a URL:
+
+```json
+{
+  "notify_channels": {
+    "flow": {
+      "type": "webhook",
+      "url_secret": "flow_url",
+      "signing_secret": "flow_signing",
+      "events": ["down", "recovered"]
+    }
+  }
+}
+```
+
+- Set exactly one of `url` (the URL itself) or `url_secret` (the name of a secret holding it). Use `url_secret` for receivers such as Power Automate and Logic Apps, whose URL carries a token and is itself a credential. The URL must be `https`, and may not contain a user name or password; `allow_http: true` permits plain `http` for a receiver on a trusted network.
+- `signing_secret` names the secret that signs each request. It is optional, but set it unless the receiver is protected by its URL token alone. Secrets come from the secrets file (or `UPHPTIME_SECRET_<NAME>`) and are read each time a request is sent.
+- `timeout_seconds` (1 to 300) can only shorten `notify_request_timeout_seconds`.
+- The body is the event JSON shown above, nothing else. Teams and Slack incoming webhooks expect their own message formats, so reach them through a Power Automate or Logic Apps flow (an HTTP trigger that posts to the chat), or through your own relay.
+- The node applies the same egress rules as a check: the host is resolved once and the connection is pinned to that address, loopback and private ranges are refused unless `egress_allowed_ranges` allows them, redirects are never followed, and TLS is verified. A receiver on a private network therefore needs its range in `egress_allowed_ranges`. Errors and logs never repeat the URL.
+
+Headers sent with every request:
 
 - `X-Uphptime-Event-Id`: the event `id`, for removing duplicates.
-- `X-Uphptime-Attempt`: the delivery attempt number.
-- `X-Uphptime-Timestamp`: when it was sent, so you can reject old replays.
-- `X-Uphptime-Signature`: `sha256=` plus the hex HMAC-SHA256 of the raw body using the channel's secret.
+- `X-Uphptime-Timestamp`: when it was sent, in Unix seconds.
+- `X-Uphptime-Signature` (when signed): `sha256=` plus the hex HMAC-SHA256, keyed with the signing secret, of the timestamp, a `.`, and the raw body. The timestamp is part of what is signed, so a captured request cannot be replayed with a fresh timestamp.
 
-Verify the signature on the raw bytes before parsing, compare in constant time, and reject timestamps older than five minutes. Reply `2xx` to accept. `429` and `5xx` or a timeout are retried (`Retry-After` is honoured); any other `4xx` is not retried and the delivery goes `dead`.
+To verify: recompute the HMAC over `<X-Uphptime-Timestamp>.<raw body bytes>`, compare it to the header in constant time, and reject a timestamp more than five minutes old. Use the raw bytes before any JSON parsing. In PHP:
 
-Receiver recipes (Teams, Slack, Power Automate and Graph app setup) will be added with each channel.
+```php
+$timestamp = $_SERVER['HTTP_X_UPHPTIME_TIMESTAMP'] ?? '';
+$body      = file_get_contents('php://input');
+$expected  = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $body, $signingSecret);
+
+$valid = hash_equals($expected, $_SERVER['HTTP_X_UPHPTIME_SIGNATURE'] ?? '')
+    && abs(time() - (int) $timestamp) <= 300;
+```
+
+Reply `2xx` to accept. `408`, `429`, any `5xx` and any transport failure (timeout, refused, bad TLS) are retried, and a `Retry-After` is honoured up to an hour; any other status, including a redirect, is final and the delivery goes `dead`. Delivery is at least once, so remove duplicates by `X-Uphptime-Event-Id`.
+
+Try it with `php bin/uphptime notify:test flow`. Receiver recipes (Power Automate and Logic Apps setup) will be added later.

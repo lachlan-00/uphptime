@@ -32,6 +32,13 @@ use function DI\get;
 use Psr\Container\ContainerInterface;
 use Uphptime\Config\Config;
 use Uphptime\Notification\Channel\CommandChannelFactory;
+use Uphptime\Notification\Channel\WebhookChannelFactory;
+use Uphptime\Notification\Http\HttpPosterInterface;
+use Uphptime\Notification\Http\SafeHttpPoster;
+use Uphptime\Pinger\BlockedRanges;
+use Uphptime\Pinger\DefaultEgressPolicy;
+use Uphptime\Pinger\DnsResolverInterface;
+use Uphptime\Pinger\PreferredIpSelector;
 use Uphptime\Scheduling\Lockfile;
 use Uphptime\Storage\DeliveryRepositoryInterface;
 use Uphptime\Storage\EventRepositoryInterface;
@@ -39,8 +46,16 @@ use Uphptime\Support\ClockInterface;
 
 return [
     // ChannelFactoryInterface instances, one per channel type; each channel type adds its own.
-    'notify.channel_factories' => [get(CommandChannelFactory::class)],
+    'notify.channel_factories' => [get(CommandChannelFactory::class), get(WebhookChannelFactory::class)],
     CommandChannelFactory::class => autowire(),
+    HttpPosterInterface::class => factory(static fn(ContainerInterface $c): HttpPosterInterface => new SafeHttpPoster(
+        $c->get(DnsResolverInterface::class),
+        // The same rules as a check: private ranges are blocked unless egress_allowed_ranges allows them.
+        new DefaultEgressPolicy(BlockedRanges::defaults(), $c->get(Config::class)->egressAllowedRanges, [], []),
+        $c->get(PreferredIpSelector::class),
+        $c->get(Config::class)->httpUserAgent,
+    )),
+    WebhookChannelFactory::class => autowire(),
     ChannelRegistry::class => factory(static fn(ContainerInterface $c): ChannelRegistry => new ChannelRegistry(
         $c->get(Config::class)->notifyChannels,
         $c->get('notify.channel_factories'),

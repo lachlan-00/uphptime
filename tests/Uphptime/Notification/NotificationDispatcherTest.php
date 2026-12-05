@@ -211,6 +211,29 @@ final class NotificationDispatcherTest extends TestCase
         self::assertSame([$otherDown, $down, $recovered], $channel->sentEventIds());
     }
 
+    public function testARetryAfterFromTheChannelLengthensTheWaitButNeverShortensItOrExceedsAnHour(): void
+    {
+        $dispatcher = $this->dispatcher(['hook' => ['type' => 'fake']]);
+        $dispatcher->run(30);
+        $channel = $this->factory->channel('hook');
+        $cases   = [['site-a', 600, 600], ['site-b', 10, 60], ['site-c', 99_999, 3600], ['site-d', null, 60]];
+
+        foreach ($cases as [$siteId]) {
+            $this->down($siteId);
+        }
+
+        foreach ($cases as [, $retryAfter]) {
+            $channel->failNext(new DeliveryFailedException('http_429', true, $retryAfter));
+        }
+
+        $dispatcher->run(30);
+
+        foreach ($cases as $index => [, , $expectedDelay]) {
+            $found = $this->deliveries->find($index + 1, 'hook');
+            self::assertSame($this->clock->now()->modify('+' . $expectedDelay . ' seconds')->format('c'), $found?->nextAttemptAt->format('c'), 'case ' . $index);
+        }
+    }
+
     public function testARetrySucceedsAndRecordsWhenItWasSent(): void
     {
         $dispatcher = $this->dispatcher(['hook' => ['type' => 'fake']]);

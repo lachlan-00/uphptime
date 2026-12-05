@@ -30,7 +30,8 @@ use RuntimeException;
 // What a channel throws when it could not deliver; the message is stored on the delivery, so it must never contain a secret.
 final class DeliveryFailedException extends RuntimeException
 {
-    public function __construct(string $message, public readonly bool $retryable = true)
+    // $retryAfterSeconds is a wait the receiver asked for; the dispatcher never retries sooner than that (within a limit) or sooner than its own schedule.
+    public function __construct(string $message, public readonly bool $retryable = true, public readonly ?int $retryAfterSeconds = null)
     {
         parent::__construct($message);
     }

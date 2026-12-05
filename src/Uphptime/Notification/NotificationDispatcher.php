@@ -48,6 +48,8 @@ final class NotificationDispatcher
 
     private const MAX_ERROR_LENGTH = 500;
 
+    private const MAX_RETRY_AFTER_SECONDS = 3600;
+
     /** @param int[] $retryDelaysSeconds the wait after each failed attempt; once they run out, the next failure is final */
     public function __construct(
         private readonly EventRepositoryInterface $events,
@@ -96,11 +98,16 @@ final class NotificationDispatcher
         $this->channels->channel($channel)->send($event, $this->requestTimeoutSeconds);
     }
 
-    private function backoff(int $attemptsSoFar): ?DateTimeImmutable
+    private function backoff(int $attemptsSoFar, ?int $retryAfterSeconds): ?DateTimeImmutable
     {
         $delay = $this->retryDelaysSeconds[$attemptsSoFar] ?? null;
+        if ($delay === null) {
+            return null;
+        }
 
-        return $delay === null ? null : $this->clock->now()->add(new DateInterval(sprintf('PT%dS', $delay)));
+        $delay = max($delay, min(max(0, (int) $retryAfterSeconds), self::MAX_RETRY_AFTER_SECONDS));
+
+        return $this->clock->now()->add(new DateInterval(sprintf('PT%dS', $delay)));
     }
 
     // Returns Pending for a delivery left alone this pass (held back by an earlier event or by a disabled channel).
@@ -133,7 +140,7 @@ final class NotificationDispatcher
         try {
             $this->channels->channel($delivery->channel)->send($event, $timeout);
         } catch (DeliveryFailedException $deliveryFailedException) {
-            return $this->recordFailure($delivery, $deliveryFailedException->getMessage(), $deliveryFailedException->retryable);
+            return $this->recordFailure($delivery, $deliveryFailedException->getMessage(), $deliveryFailedException->retryable, $deliveryFailedException->retryAfterSeconds);
         } catch (InvalidArgumentException $invalidArgumentException) {
             return $this->recordFailure($delivery, $invalidArgumentException->getMessage(), true);
         } catch (Throwable $throwable) {
@@ -182,10 +189,10 @@ final class NotificationDispatcher
         return $enqueued;
     }
 
-    private function recordFailure(Delivery $delivery, string $message, bool $retryable): DeliveryStatus
+    private function recordFailure(Delivery $delivery, string $message, bool $retryable, ?int $retryAfterSeconds = null): DeliveryStatus
     {
         $error  = mb_substr(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $message) ?? '', 0, self::MAX_ERROR_LENGTH);
-        $failed = $delivery->failed($error, $retryable ? $this->backoff($delivery->attempts) : null);
+        $failed = $delivery->failed($error, $retryable ? $this->backoff($delivery->attempts, $retryAfterSeconds) : null);
         $this->deliveries->save($failed);
 
         return $failed->status;
