@@ -42,6 +42,23 @@ The node listens on port `48488` by default (override with `UPHPTIME_HTTP_PORT`;
 on first startup and runs scheduled checks automatically. Use `sh docker/exec.sh` for CLI
 commands so files are created by the same user as the web server and scheduler.
 
+By default the container's `www-data` user is id 33, so the files under `docker/data` belong to
+`www-data` and need `sudo` to edit from the host. To edit them as yourself, put your own ids in
+`docker/.env` and restart:
+
+```sh
+PUID=1000   # your user id: id -u
+PGID=1000   # your group id: id -g
+```
+
+```sh
+docker compose up -d
+```
+
+On start the container re-owns everything under `docker/data` to that id, so a `chmod 600`
+secrets file you create (see [Secrets file](#secrets-file)) is readable by the node. Without
+it, the node cannot read a private file you made as yourself.
+
 For other Docker layouts - a node with a browser dashboard, or a meshed multi-node peer
 group - see [docs/examples/with-dashboard/README.md](https://github.com/lachlan-00/uphptime/blob/main/docs/examples/with-dashboard/README.md)
 and [docs/examples/peer-group/README.md](https://github.com/lachlan-00/uphptime/blob/main/docs/examples/peer-group/README.md). Each is a
@@ -512,6 +529,11 @@ read or that the group can write, and tells you the `chmod` to run.
 A secret that is not in the file is read from the environment variable
 `UPHPTIME_SECRET_<NAME>` (the name in capitals), so the file always wins. This suits Docker
 or systemd secrets, or a deploy step that writes the file from a vault.
+
+In the default Docker setup the file is `docker/data/primary/config/secrets.json` on the host
+(the folder mounted as the container's `config`), and it must be readable by the container's
+`www-data` user; see "In Docker" under "Adding a secret" in
+[docs/notifications.md](docs/notifications.md#adding-a-secret).
 
 ## Event feed for scripts
 

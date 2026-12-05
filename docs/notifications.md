@@ -136,8 +136,69 @@ Each channel reads the same events as the feed, so push and pull never disagree.
 - `notify:run` has its own lock and a time budget (`notify_run_budget_seconds`, default 20, or `--budget=`); each send gets at most `notify_request_timeout_seconds` (default 10) and never more than what is left of the budget. What does not fit waits for the next run.
 - `notify:test NAME` sends a clearly marked test notification straight to a channel without queueing it. `notify:list` shows the channels (never their settings), any broken entries, and the newest deliveries that are not yet sent (`--status=sent,pending,failed,dead,suppressed`, `--limit=`).
 - Deliveries are pruned with events after `retention_days`.
-- An optional flap window will hold a `down` for a set time and send neither it nor its `recovered` if the site comes back inside the window. The feed still shows every event.
-- Secrets are never stored in exports, logs or events: a channel names a secret from the secrets file (or the `UPHPTIME_SECRET_<NAME>` environment variable) instead of holding the value.
+- Secrets are never stored in exports, logs or events: a channel names a secret from the secrets file (or the `UPHPTIME_SECRET_<NAME>` environment variable) instead of holding the value. See Adding a secret below.
+
+### Adding a secret
+
+Webhook URLs, signing keys and email passwords are kept in the secrets file, not in `node.json`. There is no command to add one: you edit the file yourself. Channel settings such as `url_secret`, `signing_secret`, `client_secret`, `password_secret` and `secret_env` hold only the **name** of a secret, and the node looks the value up each time it sends.
+
+1. Create or open the secrets file. It sits beside `node.json` and is called `secrets.json` unless you set `UPHPTIME_SECRETS_PATH` or `secrets_file` in `node.json`: `config/secrets.json` in a normal install, and `docker/data/primary/config/secrets.json` in the default Docker setup (see In Docker below). The README's [Secrets file](../README.md#secrets-file) section has the full rules. It is a JSON object of names and string values:
+
+   ```json
+   {
+     "teams_ops_url": "https://...",
+     "smtp_password": "the password"
+   }
+   ```
+
+2. Make it private. The node refuses a file that other users can read or that the group can write, and tells you the `chmod` to run:
+
+   ```sh
+   chmod 600 config/secrets.json
+   ```
+
+3. Refer to it by name in the channel, for example `"url_secret": "teams_ops_url"` or `"password_secret": "smtp_password"`.
+4. Check it with `php bin/uphptime notify:test CHANNEL`. A secret that is missing shows up as `Secret "name" is not set.`
+
+Secret names are lowercase letters, digits and underscores, starting with a letter. Changes take effect on the next send, with no restart.
+
+#### In Docker
+
+In the default Docker setup you do not put anything inside the container. The `docker-compose.yml` mounts the host folder `docker/data/primary/config` as `/var/www/html/config`, so the secrets file is just a file in that folder, next to the `node.json` the container created:
+
+```sh
+nano docker/data/primary/config/secrets.json
+chmod 600 docker/data/primary/config/secrets.json
+```
+
+There is nothing to add to `docker-compose.yml` or `docker/.env`, and no restart is needed once the file is readable. Every file in that folder is already ignored by git.
+
+- **Who owns the file matters:** `chmod 600` means only the file's owner can read it, and inside the container the node runs as `www-data`. Unless you tell Docker otherwise, `www-data` is user id 33, which is why everything under `docker/data` shows as `www-data` on the host and you cannot edit it without `sudo`. A `secrets.json` you create yourself (say as user 1000) with mode `600` is therefore unreadable by the node, and every start of the container re-owns the whole folder to `www-data` anyway. Pick one of these:
+  - **Recommended: make `www-data` use your user id.** Put your ids in `docker/.env` (`id -u` and `id -g` print them; 1000 is common):
+
+    ```sh
+    PUID=1000
+    PGID=1000
+    ```
+
+    then run `docker compose up -d`. On start the container re-owns everything under `docker/data`, including the files it already made, to that id. From then on you can edit them directly, and your own `chmod 600` is exactly what the node needs.
+
+    This is a one-time change. Check it took effect with `ls -ln docker/data/primary/config`: the files should now show your id (1000 here) instead of 33. It also applies to the other files in `docker/data`, so edits you make to `node.json` there no longer need `sudo` either.
+  - **Or keep the default and use `sudo`.** Create and edit the file as root, then hand it to the container's user:
+
+    ```sh
+    sudo nano docker/data/primary/config/secrets.json
+    sudo chown 33:33 docker/data/primary/config/secrets.json   # the uid/gid of www-data in the image
+    sudo chmod 600 docker/data/primary/config/secrets.json
+    ```
+
+    You will need `sudo` each time you change it.
+  - If the node cannot read the file it says so in the error (for example from `notify:test`), and a mode that is too open is refused with the `chmod` to run.
+- **Use the file, not environment variables:** the scheduled jobs in the image run from cron, which does not pass the container's environment on to them, so `UPHPTIME_SECRET_<NAME>` set in the compose file would reach commands you run with `docker exec` but, as far as I can tell, not the scheduled `notify:run`. This has not been tested, so rely on the file.
+- **Backups:** secrets are never included in `storage:export`, so the container's backups do not contain `secrets.json`. Keep your own copy of it somewhere private, since the webhook URLs and passwords in it cannot be recovered from the node.
+- **Other layouts** (with-dashboard, peer group): the same rule applies. Put `secrets.json` in whichever host folder is mounted as `/var/www/html/config` for that node.
+
+If you would rather not keep a file outside Docker, set an environment variable instead: the secret `teams_ops_url` is read from `UPHPTIME_SECRET_TEAMS_OPS_URL`. If a name is in both, the file wins. This suits Docker or systemd secrets, or a deploy step that writes the file from a vault. `config/secrets.json` is already in `.gitignore`, so it is not committed by accident.
 
 ### Configuring channels
 
@@ -265,7 +326,7 @@ The URL a Teams channel needs comes from a **Workflows** flow that you create in
 2. Choose the template **Post to a channel when a webhook request is received**.
 3. Name the flow, confirm the Teams connection, and pick the team and channel to post to.
 4. On the last screen Teams shows the flow's **webhook URL**. Copy it now. This is the URL the node needs.
-5. Put it in the secrets file under a name of your choosing, for example `teams_ops_url` in `config/secrets.json` (keep that file private, mode `0600`):
+5. Put it in the secrets file (Adding a secret above; `docker/data/primary/config/secrets.json` in Docker) under a name of your choosing, for example `teams_ops_url` (keep that file private, mode `0600`):
 
    ```json
    { "teams_ops_url": "https://...powerplatform.com/.../invoke?...&sig=..." }
