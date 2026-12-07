@@ -25,8 +25,16 @@
 #   node, run the script again with that node's UPHPTIME_URL, token and a different STATE_FILE; each node has its
 #   own event ids.
 #
-# Needs curl and jq. Optional settings: STATE_FILE, TIMEOUT (seconds per request), RETRIES, FAILURE_THRESHOLD.
-# Exit codes: 0 healthy, 1 node unreachable, 2 key rejected, 3 node is up but not checking, 64 bad setup.
+# JIRA (optional)
+#   Set JIRA_WEBHOOK_URL to the URL of a Jira Automation "Incoming webhook" rule and each down/recovered event is
+#   POSTed to it as JSON (the event fields plus "node", the node address). If the rule has a secret, also set
+#   JIRA_WEBHOOK_SECRET; it is sent as X-Automation-Webhook-Token. If Jira does not accept an event the cursor stays
+#   before it and the next run retries, so the rule must tolerate a repeat (docs/notifications.md shows how).
+#
+# Needs curl and jq. Optional settings: STATE_FILE, TIMEOUT (seconds per request), RETRIES, FAILURE_THRESHOLD,
+# JIRA_WEBHOOK_URL, JIRA_WEBHOOK_SECRET.
+# Exit codes: 0 healthy, 1 node unreachable, 2 key rejected, 3 node is up but not checking, 4 Jira refused an event,
+# 64 bad setup.
 
 set -u
 
@@ -36,6 +44,8 @@ STATE_FILE=${STATE_FILE:-${HOME:-.}/.uphptime-state}
 TIMEOUT=${TIMEOUT:-15}
 RETRIES=${RETRIES:-3}
 FAILURE_THRESHOLD=${FAILURE_THRESHOLD:-2}
+JIRA_WEBHOOK_URL=${JIRA_WEBHOOK_URL:-}
+JIRA_WEBHOOK_SECRET=${JIRA_WEBHOOK_SECRET:-}
 
 if [ -z "$BASE_URL" ] || [ -z "$TOKEN" ]; then
     echo 'Set UPHPTIME_URL and UPHPTIME_PULLER_TOKEN.' >&2
@@ -79,7 +89,24 @@ save_state() {
 
 body=$(mktemp) || exit 64
 headers=$(mktemp) || exit 64
-trap 'rm -f "$body" "$headers"' EXIT INT TERM
+trap 'rm -f "$body" "$headers" "$body.events" "$body.row" "$body.jira"' EXIT INT TERM
+
+# Posts one event (a compact JSON line) to the Jira Automation webhook; succeeds without doing anything when it is unset.
+send_jira() {
+    [ -n "$JIRA_WEBHOOK_URL" ] || return 0
+    printf '%s' "$1" | jq -c --arg node "$BASE_URL" '. + {node: $node}' >"$body.jira" || return 1
+    # The URL and secret go in a config file on stdin so they never show in the process list.
+    jira_status=$({
+        printf 'url = "%s"\n' "$JIRA_WEBHOOK_URL"
+        [ -z "$JIRA_WEBHOOK_SECRET" ] || printf 'header = "X-Automation-Webhook-Token: %s"\n' "$JIRA_WEBHOOK_SECRET"
+    } | curl -sS --config - --connect-timeout "$TIMEOUT" --max-time "$TIMEOUT" -o /dev/null -w '%{http_code}' \
+        -H 'Content-Type: application/json' --data-binary "@$body.jira" 2>&1) || { echo "Jira webhook failed: $jira_status" >&2; return 1; }
+    case "$jira_status" in
+        2??) return 0 ;;
+    esac
+    echo "Jira webhook refused the event (HTTP $jira_status)." >&2
+    return 1
+}
 
 # Fetches one page into $body. Sets $status (HTTP status, 0 when nothing answered) and $reason.
 fetch() {
@@ -177,14 +204,29 @@ while [ "$page" -lt 20 ]; do
     fi
     [ "$stale" = 1 ] && exit_code=3
 
-    jq -r '.events[] | [.kind, .site_name, (.error // ""), ((.duration_seconds // 0) / 60 | floor)] | @tsv' "$body" |
-        while IFS="$(printf '\t')" read -r kind site error minutes; do
-            if [ "$kind" = down ]; then
-                send_alert "$site is down" "$error"
-            else
-                send_alert "$site recovered" "Down for $minutes minutes"
-            fi
-        done
+    jq -c '.events[]' "$body" >"$body.events"
+    jira_failed=0
+    while IFS= read -r event; do
+        # The error text goes last because tab is whitespace to read, which would swallow an empty field before it.
+        printf '%s' "$event" |
+            jq -r '[.id, .kind, ((.duration_seconds // 0) / 60 | floor), .site_name, (.error // "")] | @tsv' >"$body.row"
+        IFS="$(printf '\t')" read -r id kind minutes site error <"$body.row"
+        # Jira goes first so a refused event is not announced twice when the next run retries it.
+        if ! send_jira "$event"; then
+            jira_failed=1
+            break
+        fi
+        if [ "$kind" = down ]; then
+            send_alert "$site is down" "$error"
+        else
+            send_alert "$site recovered" "Down for $minutes minutes"
+        fi
+        after=$id
+    done <"$body.events"
+    if [ "$jira_failed" -eq 1 ]; then
+        save_state
+        exit 4
+    fi
 
     # Save the cursor only after every event above was handled, so a failure re-delivers instead of skipping.
     after=$(jq -r '.next_after' "$body")

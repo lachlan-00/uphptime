@@ -26,8 +26,14 @@ PRIMARY NODE FAILURE
   A failed or timed-out poll means the node cannot be reached from where this script runs. To also watch a second node,
   run the script again with that node's -BaseUrl, -Token and a different -StateFile; each node has its own event ids.
 
+JIRA (optional)
+  Set JIRA_WEBHOOK_URL to the URL of a Jira Automation "Incoming webhook" rule and each down/recovered event is
+  POSTed to it as JSON (the event fields plus "node", the node address). If the rule has a secret, also set
+  JIRA_WEBHOOK_SECRET; it is sent as X-Automation-Webhook-Token. If Jira does not accept an event the cursor stays
+  before it and the next run retries, so the rule must tolerate a repeat (docs/notifications.md shows how).
+
 EXIT CODES
-  0 healthy, 1 node unreachable, 2 key rejected, 3 node is up but not checking.
+  0 healthy, 1 node unreachable, 2 key rejected, 3 node is up but not checking, 4 Jira refused an event.
 
 .PARAMETER BaseUrl
 Node address, without a trailing path. Defaults to $env:UPHPTIME_URL.
@@ -46,6 +52,12 @@ Attempts per poll before it counts as failed.
 
 .PARAMETER FailureThreshold
 Consecutive failed polls before the node is reported unreachable.
+
+.PARAMETER JiraWebhookUrl
+Jira Automation incoming webhook URL. Leave empty to skip Jira. Defaults to $env:JIRA_WEBHOOK_URL.
+
+.PARAMETER JiraWebhookSecret
+The webhook rule's secret, if it has one. Defaults to $env:JIRA_WEBHOOK_SECRET.
 #>
 param(
     [string]$BaseUrl = $env:UPHPTIME_URL,
@@ -53,7 +65,9 @@ param(
     [string]$StateFile = (Join-Path $PSScriptRoot 'uphptime-state.json'),
     [int]$TimeoutSec = 15,
     [int]$Retries = 3,
-    [int]$FailureThreshold = 2
+    [int]$FailureThreshold = 2,
+    [string]$JiraWebhookUrl = $env:JIRA_WEBHOOK_URL,
+    [string]$JiraWebhookSecret = $env:JIRA_WEBHOOK_SECRET
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,6 +80,22 @@ if (-not $BaseUrl -or -not $Token) {
 # Replace this with your own action: send an email, post to Teams, open a ticket and so on.
 function Send-Alert([string]$Title, [string]$Body) {
     Write-Output "ALERT: $Title - $Body"
+}
+
+# Posts one event to the Jira Automation webhook; returns $true without doing anything when it is unset.
+function Send-Jira($evt) {
+    if (-not $JiraWebhookUrl) { return $true }
+    $json = $evt | Add-Member -NotePropertyName node -NotePropertyValue $BaseUrl -Force -PassThru | ConvertTo-Json -Depth 5 -Compress
+    $headers = @{}
+    if ($JiraWebhookSecret) { $headers['X-Automation-Webhook-Token'] = $JiraWebhookSecret }
+    try {
+        Invoke-RestMethod -Method Post -Uri $JiraWebhookUrl -Headers $headers -ContentType 'application/json' `
+            -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec $TimeoutSec | Out-Null
+        return $true
+    } catch {
+        Write-Warning "Jira webhook failed: $($_.Exception.Message)"
+        return $false
+    }
 }
 
 function Get-State {
@@ -160,12 +190,23 @@ for ($page = 0; $page -lt 20; $page++) {
     }
     if ($stale) { $exitCode = 3 }
 
+    $jiraFailed = $false
     foreach ($evt in $feed.events) {
+        # Jira goes first so a refused event is not announced twice when the next run retries it.
+        if (-not (Send-Jira $evt)) {
+            $jiraFailed = $true
+            break
+        }
         if ($evt.kind -eq 'down') {
             Send-Alert "$($evt.site_name) is down" "$($evt.error)"
         } else {
             Send-Alert "$($evt.site_name) recovered" "Down for $([math]::Round($evt.duration_seconds / 60)) minutes"
         }
+        $state.after = $evt.id
+    }
+    if ($jiraFailed) {
+        Save-State $state
+        exit 4
     }
 
     # Save the cursor only after every event above was handled, so a failure re-delivers instead of skipping.

@@ -109,9 +109,59 @@ They time out and retry requests, and alert once, then once again on recovery, f
 | Key rejected     | Revoked, expired or wrong; not retried                                   | 2         |
 | Not checking     | The node answers but `last_check_at` is older than `stale_after_seconds` | 3         |
 
+With [Jira ticketing](#5-create-jira-tickets) switched on, a run also exits `4` when Jira refuses an event.
+
 Healthy runs exit `0`. To watch a second node, run the script again with that node's URL, token and a different state file (`-StateFile` / `STATE_FILE`); event ids are per node.
 
 Run the poller somewhere other than the node, otherwise an outage takes the alert down with it.
+
+### 5. Create Jira tickets
+
+Both pollers can post each `down` and `recovered` event to a Jira Cloud Automation rule that opens and closes tickets. Nothing changes on the node. The [webhook channel](#webhook) can post to the same rule without a poller; see Without a poller below.
+
+**In Jira** (project settings, Automation, Create rule):
+
+1. Trigger: **Incoming webhook**. Copy the webhook URL and, if you enable one, the secret.
+2. Add a **Lookup issues** action with the JQL `project = OPS AND labels = "uphptime-{{webhookData.site_id}}" AND statusCategory != Done`. This finds the open ticket for the site, if any.
+3. Add an **If** block on `{{webhookData.kind}}` equals `down`, and inside it a condition that the lookup found no issues, then **Create issue**:
+   - Summary: `{{webhookData.site_name}} is down`
+   - Description: the `error` and `down_since` fields, and `node` when a poller sent the event
+   - Labels: `uphptime` and `uphptime-{{webhookData.site_id}}`
+4. Add an **Else** block for `recovered` that comments on `{{lookupIssues}}` ("Recovered after `{{webhookData.duration_seconds}}` seconds") and transitions it to Done.
+
+Only one ticket is ever open per site, so a repeated event cannot create a second one, and a `recovered` for a site with no open ticket does nothing. Events are redelivered when Jira refuses one or the poller stops before saving its cursor.
+
+**In the poller**, set the webhook URL and secret next to the token:
+
+```sh
+export JIRA_WEBHOOK_URL='https://automation.atlassian.com/pro/hooks/<id>'
+export JIRA_WEBHOOK_SECRET='<secret>'
+```
+
+```powershell
+$env:JIRA_WEBHOOK_URL = 'https://automation.atlassian.com/pro/hooks/<id>'
+$env:JIRA_WEBHOOK_SECRET = '<secret>'
+```
+
+The body is the event JSON plus `node`, the node's address, so one rule can serve several nodes (event ids are per node). The secret is sent as `X-Automation-Webhook-Token`. If Jira answers anything but `2xx`, the poller stops before that event, keeps its cursor, and exits `4`; the next run sends it again.
+
+Give the ticketing poller its own puller (`--groups` and `--events` limit which events can open tickets). Only site events go to Jira; "node unreachable", "not checking" and "key rejected" still go through `send_alert`.
+
+#### Without a poller
+
+A webhook channel sends the event JSON, which is what the rule above reads, so the node can open tickets itself. Keep the rule's URL in the secrets file and name it in the channel:
+
+```json
+{
+  "notify_channels": {
+    "jira": { "type": "webhook", "url_secret": "jira_hook_url", "events": ["down", "recovered"] }
+  }
+}
+```
+
+The channel cannot add an `X-Automation-Webhook-Token` header, so do not enable a secret on the rule: the URL is the credential, which is why it belongs in the secrets file. Jira does not check `signing_secret`, and the body has no `node` field. Try it with `php bin/uphptime notify:test jira`.
+
+A node that is down sends nothing, so keep a poller somewhere else as well, with or without Jira on it.
 
 ### Troubleshooting
 
