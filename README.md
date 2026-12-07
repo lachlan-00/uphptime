@@ -570,7 +570,7 @@ Each script times out and retries a request, and keeps its cursor and alert stat
 
 To open and close Jira tickets, set `JIRA_WEBHOOK_URL` (and `JIRA_WEBHOOK_SECRET` if the rule has one) and each down or recovered event is posted to a Jira Automation incoming webhook. If Jira refuses an event the script exits `4` and retries it on the next run. The Jira rule is described in `docs/notifications.md`.
 
-Push delivery (queued, retried, per-channel filters) has its machinery in place and gains its channels one at a time; everything about notifications is in [`docs/notifications.md`](https://github.com/lachlan-00/uphptime/blob/main/docs/notifications.md).
+Push delivery (queued, retried, per-channel filters) is built, with local command, webhook, Microsoft Graph email and SMTP channels; everything about notifications is in [`docs/notifications.md`](https://github.com/lachlan-00/uphptime/blob/main/docs/notifications.md).
 
 ## Development
 

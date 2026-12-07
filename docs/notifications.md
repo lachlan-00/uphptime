@@ -2,12 +2,12 @@
 
 uPHPtime tells you about outages in two ways that use the same events:
 
-|                  | Pull (available now)                | Push (planned)                                        |
+|                  | Pull (available now)                | Push (available now)                                  |
 |------------------|-------------------------------------|-------------------------------------------------------|
 | How              | Your script polls `/events/v1/feed` | The node sends to a webhook, a command or email       |
 | Speed            | As fast as you poll                 | Immediate                                             |
 | Node itself down | **Detected**: the poll fails        | Not detected: a dead node sends nothing               |
-| Best for         | Runbooks, cron, anything you script | Phones and chat                                       |
+| Best for         | Runbooks, cron, anything you script | Chat, email and tickets                               |
 
 Use both: push for speed, and one poller on a different host or network as the safety net for the node being down or no longer checking.
 
@@ -173,7 +173,7 @@ A node that is down sends nothing, so keep a poller somewhere else as well, with
 
 ## Push channels
 
-Each channel reads the same events as the feed, so push and pull never disagree. The delivery machinery below is built, and channel types arrive one at a time: the local command and webhook channels are available now, with Microsoft Graph email and SMTP to follow.
+Each channel reads the same events as the feed, so push and pull never disagree. The delivery machinery below is built, and the local command, webhook, Microsoft Graph email and SMTP channels are all available.
 
 ### Delivery
 
